@@ -1,0 +1,5 @@
+// Copy this file to Local.xcconfig and replace the URL for your local server.
+LAZYLOG_URL_SLASH = /
+LAZYLOG_SERVER_URL = https:$(LAZYLOG_URL_SLASH)$(LAZYLOG_URL_SLASH)your-tailnet-host.example.com$(LAZYLOG_URL_SLASH)
+LAZYLOG_BUNDLE_ID = com.lazylog.LazyLog
+LAZYLOG_DISPLAY_NAME = LazyLog

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Journal Presets - LazyLog</title>
+    <link rel="icon" href="/lazylog-logo.png?v=2" type="image/png" sizes="32x32">
+    <link rel="shortcut icon" href="/lazylog-logo.png?v=2" type="image/png">
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main class="page-shell saved-journals-page">
+      <header class="topbar" data-shared-header data-active-page="journal"></header>
+
+      <section class="saved-journals-heading">
+        <div>
+          <h2>Journal Presets</h2>
+          <p id="saved-journals-status" class="journal-status" role="status" aria-live="polite">Loading presets...</p>
+        </div>
+      </section>
+
+      <div id="saved-journals-body" class="saved-journals-grid"></div>
+    </main>
+
+    <script type="module" src="/pages/apps/appCommon/header.js"></script>
+    <script type="module" src="/pages/apps/journal-list.js"></script>
+  </body>
+</html>

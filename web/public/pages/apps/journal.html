@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Journal - LazyLog</title>
+    <link rel="icon" href="/lazylog-logo.png?v=2" type="image/png" sizes="32x32">
+    <link rel="shortcut icon" href="/lazylog-logo.png?v=2" type="image/png">
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main class="page-shell journal-page">
+      <header class="topbar" data-shared-header data-active-page="journal"></header>
+
+      <section class="journal-heading">
+        <div class="journal-heading-copy">
+          <h2><svg class="concept-heading-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M2.5 5.5A2.5 2.5 0 0 1 5 3h4a3 3 0 0 1 3 3v15a3 3 0 0 0-3-3H5a2.5 2.5 0 0 0-2.5 2.5v-15Z" /><path d="M21.5 5.5A2.5 2.5 0 0 0 19 3h-4a3 3 0 0 0-3 3v15a3 3 0 0 1 3-3h4a2.5 2.5 0 0 1 2.5 2.5v-15Z" /></svg>Journal</h2>
+        </div>
+        <div class="journal-heading-panel">
+          <div class="journal-preset-fields">
+            <label class="journal-field">
+              <span>Journal date</span>
+              <input id="journal-date" class="journal-date-input" type="date" aria-label="Journal date">
+            </label>
+            <label class="journal-field journal-title-field">
+              <span>Preset title</span>
+              <input
+                id="journal-title"
+                class="journal-title-input"
+                type="text"
+                maxlength="160"
+                aria-label="Journal Preset title"
+                placeholder="Name this Journal Preset"
+                required
+              >
+            </label>
+          </div>
+          <div class="journal-heading-actions">
+            <p id="journal-filter-description" class="journal-filter-description"></p>
+            <button id="journal-save" class="button" type="button" disabled>Save Preset</button>
+          </div>
+        </div>
+      </section>
+      <div class="journal-subheading">
+        <p id="journal-status" class="journal-status" role="status" aria-live="polite">Loading Logs...</p>
+      </div>
+
+      <div class="journal-controls-row">
+        <nav id="journal-toc" class="journal-toc" aria-label="Journal table of contents" hidden></nav>
+        <button id="journal-export" class="button secondary" type="button" disabled>Export ZIP</button>
+        <button id="journal-print" class="button secondary" type="button" disabled>Print</button>
+      </div>
+      <div id="journal-entries" class="journal-content"></div>
+    </main>
+
+    <script type="module" src="/pages/apps/appCommon/header.js"></script>
+    <script type="module" src="/pages/apps/appCommon/logDialogHost.js"></script>
+    <script type="module" src="/app.js"></script>
+    <script type="module" src="/pages/apps/journal.js"></script>
+  </body>
+</html>

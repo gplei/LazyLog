@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Tool - LazyLog</title>
+    <link rel="icon" href="/lazylog-logo.png?v=2" type="image/png" sizes="32x32">
+    <link rel="shortcut icon" href="/lazylog-logo.png?v=2" type="image/png">
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main class="page-shell">
+      <header class="topbar" data-shared-header data-active-page="tool"></header>
+
+      <section class="calendar-card module-page module-section module-manage-section">
+        <div class="trade-summary-block module-manage">
+          <div class="module-settings-panel">
+            <div class="module-settings-header">
+              <div>
+                <h2>Module settings</h2>
+                <p class="muted">Choose which modules appear in the navigation.</p>
+              </div>
+              <div id="moduleSettingsStatus" class="status" role="status" aria-live="polite"></div>
+            </div>
+            <div class="module-settings-grid">
+              <label class="module-setting-option">
+                <input id="enableTrade" type="checkbox">
+                <span>Trade</span>
+              </label>
+              <label class="module-setting-option">
+                <input id="enableTransaction" type="checkbox">
+                <span>Transaction</span>
+              </label>
+              <label class="module-setting-option">
+                <input id="enableHayday" type="checkbox">
+                <span>Hay Day</span>
+              </label>
+            </div>
+          </div>
+          <div class="module-settings-panel">
+            <div class="module-settings-header">
+              <div>
+                <h2>Appearance</h2>
+                <p class="muted">Choose a night-time palette, or select “- select a theme -” to keep the daytime appearance at night.</p>
+              </div>
+            </div>
+            <div class="form-row">
+              <label class="module-panel-label" for="themeSelect">Night theme</label>
+              <select id="themeSelect" class="module-control" aria-label="Night theme">
+                <option value="default"> - select a theme - </option>
+                <option value="rose-gold">Rose &amp; gold</option>
+                <option value="sage-gold">Sage &amp; gold</option>
+                <option value="denim-rose">Denim &amp; rose</option>
+              </select>
+              <label class="module-setting-option" for="themeUseNow">
+                <input id="themeUseNow" type="checkbox">
+                <span>Use selected theme now</span>
+              </label>
+              <span id="themeStatus" class="status" role="status" aria-live="polite"></span>
+            </div>
+            <div class="form-row">
+              <label class="module-setting-option" for="showLocation">
+                <input id="showLocation" type="checkbox">
+                <span>Show location in Log detail</span>
+              </label>
+            </div>
+          </div>
+          <div class="trade-panel">
+            <h3>sqlite databases</h3>
+            <p id="backupPathStatus" class="muted">Loading current data path...</p>
+            <p class="muted">Full data backup includes the SQLite databases, uploaded images, thumbnails, favorite images, favicons, and other files under the current data root. Enable DB only to back up the SQLite databases without the image and file data.</p>
+            <div id="dataBackupStatus" class="status" role="status" aria-live="polite">Loading backup path...</div>
+            <div class="form-row">
+              <label class="module-panel-label" for="backupPath">Backup Path (server)</label>
+              <input id="backupPath" class="module-control" type="text" placeholder="Configured backup path" autocomplete="off">
+              <button id="btnPickBackupPath" class="module-control" type="button">Choose…</button>
+              <span class="muted">Leave blank to use the configured backup path.</span>
+            </div>
+            <div class="form-row">
+              <label class="module-setting-option" for="backupDbOnly">
+                <input id="backupDbOnly" type="checkbox" checked>
+                <span>DB only</span>
+              </label>
+              <button id="btnBackupData" class="module-control" type="button" title="Back up full data, or databases only when DB only is checked.">Backup Data</button>
+              <span id="dataBackupResult" class="status" role="status" aria-live="polite"></span>
+            </div>
+            <dialog id="backupPathPicker">
+              <form method="dialog">
+                <h3>Choose Backup Folder</h3>
+                <p id="backupPickerPath" class="muted"></p>
+                <select id="backupPickerDirectories" size="10" aria-label="Server folders"></select>
+                <div class="form-row">
+                  <button id="backupPickerUp" type="button">Up</button>
+                  <button id="backupPickerOpen" type="button">Open Folder</button>
+                  <button id="backupPickerSelect" type="button">Select This Folder</button>
+                  <button id="backupPickerCancel" type="submit">Cancel</button>
+                </div>
+                <div id="backupPickerStatus" class="status" role="status" aria-live="polite"></div>
+              </form>
+            </dialog>
+            <div class="form-row">
+              <label class="module-panel-label" for="selToolDatabase">Browse Data</label>
+              <select id="selToolDatabase" class="module-control" aria-label="Database">
+                <option value="">-- Select database --</option>
+              </select>
+              <select id="selToolTable" class="module-control" aria-label="Table" disabled>
+                <option value="">-- Select table --</option>
+              </select>
+              <div id="toolTableStatus" class="muted"></div>
+            </div>
+            <div id="divToolTable" class="table-container"></div>
+          </div>
+          <div class="trade-panel">
+            <h3>Seed Data</h3>
+            <div class="form-row seed-data-row">
+              <button id="btnSeedQuickLinkIcons" class="module-control" type="button" aria-label="Seed qLink icons" title="Download missing qLink icons using the URLs saved in qLink.">Seed qLink Icons</button>
+              <div id="quickLinkIconSeedStatus" class="status" role="status" aria-live="polite"></div>
+              <button id="btnSeedHaydayIcons" class="module-control" type="button" aria-label="Seed Hay Day icons" title="Search the web by building or product name, then download and save missing Hay Day images.">Seed Hay Day Icons</button>
+              <div id="haydayIconSeedStatus" class="status" role="status" aria-live="polite"></div>
+            </div>
+            <div id="haydayIconSeedFailures" class="status error" role="status" aria-live="polite"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/pages/apps/appCommon/header.js"></script>
+    <script type="module" src="/pages/apps/tool.js"></script>
+  </body>
+</html>

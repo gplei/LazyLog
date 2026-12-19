@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Logs - LazyLog</title>
+    <link rel="icon" href="/lazylog-logo.png?v=2" type="image/png" sizes="32x32">
+    <link rel="shortcut icon" href="/lazylog-logo.png?v=2" type="image/png">
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main class="page-shell log-page">
+      <header class="topbar" data-shared-header data-active-page="log"></header>
+
+      <div class="layout-grid">
+        <aside id="calendar-panel" class="calendar-panel">
+          <section class="calendar-card">
+            <div class="calendar-heading">
+              <div class="calendar-heading-bottom">
+                <select id="calendar-year" aria-label="Calendar year"></select>
+                <button id="previous-month" class="icon-button" type="button" aria-label="Previous month">&#8249;</button>
+                <select id="calendar-month" aria-label="Calendar month"></select>
+                <button id="next-month" class="icon-button" type="button" aria-label="Next month">&#8250;</button>
+              </div>
+            </div>
+
+            <div class="weekday-row" aria-hidden="true">
+              <span>Su</span>
+              <span>Mo</span>
+              <span>Tu</span>
+              <span>We</span>
+              <span>Th</span>
+              <span>Fr</span>
+              <span>Sa</span>
+            </div>
+            <div id="calendar-days" class="calendar-days"></div>
+
+          </section>
+
+          <section id="account-groups-panel" class="calendar-links-card">
+            <div class="calendar-links-heading">
+              <button id="toggle-account-groups" class="link-button group-toggle-button" type="button" aria-expanded="false" aria-label="Expand qLinks" title="Expand qLinks">&gt;</button>
+              <span class="quick-links-title">qLinks</span>
+              <button id="add-quick-link" class="link-button quick-links-add-button" type="button" aria-label="Add qLink" title="Add qLink">+</button>
+            </div>
+            <div id="account-groups" class="account-groups"></div>
+          </section>
+        </aside>
+
+        <section class="entry-area">
+          <div class="entry-toolbar">
+            <div class="date-range-filter">
+              <label>
+                Start
+                <input id="date-range-start" type="date" aria-label="Date Range start">
+              </label>
+              <label>
+                End
+                <input id="date-range-end" type="date" aria-label="Date Range end">
+              </label>
+            </div>
+            <div class="tag-search-wrap">
+              <input id="tag-filter" class="tag-search" placeholder="Search tags, or description" autocomplete="off">
+              <button id="rename-tag" class="tag-rename-icon" type="button" hidden aria-label="Rename tag" title="Rename tag">
+                <svg aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M4 20h4L19 9a2.12 2.12 0 0 0-3-3L5 17l-1 3Z" /><path d="m13.5 7.5 3 3" /></svg>
+              </button>
+              <button id="delete-tag" class="tag-rename-icon tag-delete-icon" type="button" hidden aria-label="Delete unused tag" title="Delete unused tag">×</button>
+              <div id="tag-suggestions" class="suggestions" hidden></div>
+            </div>
+            <div class="entry-toolbar-actions">
+              <div class="entry-toolbar-filter-controls">
+                <div class="filter-button-group">
+                  <button id="toggle-pin-filter" class="button secondary pin-filter-button icon-filter-button" type="button" aria-pressed="false" aria-label="Pinned" title="Pinned">
+                    <svg class="toolbar-control-pin" data-pin-filter-icon aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M9 3h6l1 7 3 3v1H5v-1l3-3 1-7Z" /><path d="M12 14v7" /></svg>
+                  </button>
+                  <button id="toggle-untagged-filter" class="button secondary pin-filter-button icon-filter-button" type="button" aria-pressed="false" aria-label="Untagged" title="Untagged">
+                    <svg class="toolbar-control-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M4 5.5v5.25L13.25 20 20 13.25 10.75 4H5.5A1.5 1.5 0 0 0 4 5.5Zm3.25 2.25h.01M4 4l16 16" /></svg>
+                  </button>
+                </div>
+                <div id="active-filter" class="active-filter" hidden></div>
+              </div>
+              <div class="entry-section-actions">
+                <div id="bulk-entry-actions" class="bulk-entry-actions" hidden>
+                  <span id="bulk-selection-count">0 selected</span>
+                  <span id="bulk-tag-hint" class="bulk-tag-hint">Select Logs to add a tag</span>
+                  <div id="bulk-tag-editor" class="bulk-tag-editor">
+                    <label class="bulk-add-tag-label" for="bulk-tag-input">Add tag</label>
+                    <div class="bulk-tag-input-wrap">
+                      <input id="bulk-tag-input" type="text" placeholder="Type a tag" autocomplete="off">
+                      <div id="bulk-tag-suggestions" class="bulk-tag-suggestions" role="listbox"></div>
+                    </div>
+                  </div>
+                  <button id="bulk-trash-selected" class="button secondary bulk-trash-selected" type="button" aria-label="Move selected Logs to Trash" title="Move selected Logs to Trash" hidden>×</button>
+                  <button id="cancel-entry-selection" class="button secondary" type="button">Done</button>
+                </div>
+                <button id="new-entry" class="button icon-filter-button" type="button" aria-label="New Log" title="New Log">
+                  <svg class="toolbar-control-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M4.5 19.5h4l10-10a2.12 2.12 0 0 0-3-3l-10 10v3Zm9.75-11.75 3 3M14 20h5.5" /></svg>
+                </button>
+                <details id="entry-more-menu" class="entry-more-menu">
+                  <summary class="button secondary more-menu-trigger" aria-label="More Log actions" title="More Log actions">•••</summary>
+                  <div class="entry-more-menu-panel">
+                <button id="toggle-entry-selection" class="button secondary more-menu-action" type="button" aria-pressed="false" aria-label="Select Logs" title="Select Logs">Select Logs</button>
+                <button id="open-journal" class="button secondary more-menu-action" type="button" aria-label="Preview Logs in Journal" title="Preview Logs in Journal">
+                  Journal
+                </button>
+                <button id="import-log" class="button secondary more-menu-action" type="button" aria-label="Import Logs" title="Import Logs from ZIP">
+                  Import Logs
+                </button>
+                <button id="export-logs" class="button secondary more-menu-action" type="button" aria-label="Export Logs" title="Export Logs to ZIP">
+                  Export Logs
+                </button>
+                <button id="toggle-trash" class="button secondary more-menu-action" type="button" aria-pressed="false" aria-label="Trashed Logs" title="Trashed Logs">
+                  Trashed Logs
+                </button>
+                <input id="import-log-file" type="file" accept=".zip,application/zip" hidden>
+                  </div>
+                </details>
+                <div id="trash-control-panel" class="trash-control-panel" hidden>
+                  <button id="exit-trash" class="button secondary trash-control-action" type="button" aria-label="Back to Logs" title="Back to Logs">
+                    <svg class="toolbar-control-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
+                    <span>Back to Logs</span>
+                  </button>
+                  <button id="empty-trash" class="button danger empty-trash-button trash-control-action" type="button" hidden>
+                    <svg class="toolbar-control-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M5 7h14M9 7V4.5h6V7M7 7l.75 12.25h8.5L17 7M10 10.5v5.5M14 10.5v5.5" /></svg>
+                    <span>Empty Trash</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div id="status" class="status"></div>
+          <form id="new-entry-inline" class="new-entry-inline" hidden>
+            <textarea id="new-entry-text" placeholder="New Log" aria-label="New Log text" required></textarea>
+            <div class="new-entry-inline-actions">
+              <button id="new-entry-save" class="button" type="submit">Save</button>
+              <button id="new-entry-cancel" class="button secondary" type="button">Cancel</button>
+            </div>
+          </form>
+          <div id="entries" class="entries"></div>
+          <div id="entries-sentinel" class="entries-sentinel" aria-hidden="true"></div>
+        </section>
+      </div>
+    </main>
+
+    <section id="quick-link-backdrop" class="dialog-backdrop" aria-modal="true" role="dialog">
+      <article class="dialog compact-dialog">
+        <div class="dialog-header">
+          <h2 id="quick-link-dialog-title">Add qLink</h2>
+          <button id="close-quick-link" class="button secondary" type="button">Cancel</button>
+        </div>
+        <form id="quick-link-form" class="entry-form">
+          <label class="field">
+            <span>Name</span>
+            <input id="quick-link-name" name="name" required autocomplete="off">
+          </label>
+          <label class="field">
+            <span>URL</span>
+            <input id="quick-link-url" name="url" type="url" required placeholder="https://example.com">
+          </label>
+          <label class="field">
+            <span>Tip</span>
+            <input id="quick-link-tip" name="tip" placeholder="Optional hover tip" autocomplete="off">
+          </label>
+          <div class="quick-link-group-row">
+            <select id="quick-link-group" aria-label="Select group">
+              <option value="">-- select group --</option>
+            </select>
+            <input id="quick-link-new-group" placeholder="New group (optional)" autocomplete="off">
+          </div>
+          <div class="actions">
+            <button id="save-quick-link" class="button" type="submit">Save</button>
+            <button id="delete-quick-link" class="button danger" type="button" hidden>Delete</button>
+          </div>
+        </form>
+      </article>
+    </section>
+
+    <script type="module" src="/pages/apps/appCommon/header.js"></script>
+    <script type="module" src="/pages/apps/appCommon/logDialogHost.js"></script>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
