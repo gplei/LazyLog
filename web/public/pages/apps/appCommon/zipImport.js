@@ -1,10 +1,5 @@
 import { unzipSync } from '/vendor/fflate.js';
 
-const MAX_ARCHIVE_BYTES = 25 * 1024 * 1024;
-const MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024;
-const MAX_ENTRY_BYTES = 12 * 1024 * 1024;
-const MAX_LOG_BYTES = 2 * 1024 * 1024;
-const MAX_FILE_COUNT = 100;
 const MAX_COMPRESSION_RATIO = 200;
 const EOCD_SIGNATURE = 0x06054b50;
 const CENTRAL_DIRECTORY_SIGNATURE = 0x02014b50;
@@ -72,9 +67,7 @@ function readArchiveManifest(bytes) {
   if (diskNumber !== 0 || centralDirectoryDisk !== 0 || entriesOnDisk !== entryCount) {
     throw new Error('Multi-disk ZIP archives are not supported.');
   }
-  if (entryCount === 0 || entryCount > MAX_FILE_COUNT) {
-    throw new Error(`ZIP must contain between 1 and ${MAX_FILE_COUNT} files.`);
-  }
+  if (entryCount === 0) throw new Error('ZIP must contain at least one file.');
   if (entryCount === 0xffff || centralDirectorySize === 0xffffffff || centralDirectoryOffset === 0xffffffff) {
     throw new Error('ZIP64 archives are not supported.');
   }
@@ -117,17 +110,11 @@ function readArchiveManifest(bytes) {
       throw new Error(`Unsupported compression method for ZIP entry: ${name}`);
     }
     if (localHeaderOffset >= bytes.byteLength) throw new Error(`Invalid local header for ZIP entry: ${name}`);
-    if (!isDirectory && uncompressedSize > MAX_ENTRY_BYTES) {
-      throw new Error(`ZIP entry is too large: ${name}`);
-    }
     if (!isDirectory && compressedSize > 0 && uncompressedSize / compressedSize > MAX_COMPRESSION_RATIO) {
       throw new Error(`ZIP entry has an unsafe compression ratio: ${name}`);
     }
 
     totalUncompressedBytes += uncompressedSize;
-    if (totalUncompressedBytes > MAX_UNCOMPRESSED_BYTES) {
-      throw new Error(`ZIP expands beyond the ${MAX_UNCOMPRESSED_BYTES / (1024 * 1024)} MB limit.`);
-    }
     // Unix symlink entries must not be followed or extracted.
     const unixMode = (externalAttributes >>> 16) & 0xf000;
     if (unixMode === 0xa000) throw new Error(`ZIP symlinks are not supported: ${name}`);
@@ -293,10 +280,6 @@ export async function importLogZip(file) {
   if (!(file instanceof File) || !/\.zip$/i.test(file.name)) {
     throw new Error('Choose a ZIP file containing one or more Markdown files.');
   }
-  if (file.size > MAX_ARCHIVE_BYTES) {
-    throw new Error(`ZIP file is too large. The limit is ${MAX_ARCHIVE_BYTES / (1024 * 1024)} MB.`);
-  }
-
   const bytes = new Uint8Array(await file.arrayBuffer());
   const { manifest, totalUncompressedBytes } = readArchiveManifest(bytes);
   const markdownManifests = manifest.filter((item) => !item.isDirectory && /\.md$/i.test(item.name));
@@ -309,9 +292,6 @@ export async function importLogZip(file) {
   let referencedImageCount = 0;
 
   for (const markdownManifest of markdownManifests) {
-    if (markdownManifest.uncompressedSize > MAX_LOG_BYTES) {
-      throw new Error(`${markdownManifest.name} is too large. The limit is ${MAX_LOG_BYTES / (1024 * 1024)} MB.`);
-    }
     const markdownBytes = markdownFiles[markdownManifest.name];
     if (!markdownBytes) throw new Error(`Unable to read ${markdownManifest.name} from the ZIP package.`);
     const markdown = decodeUtf8(markdownBytes, markdownManifest.name);
