@@ -12,16 +12,8 @@ const elements = {
   themeUseNow: document.querySelector('#themeUseNow'),
   themeStatus: document.querySelector('#themeStatus'),
   backupData: document.querySelector('#btnBackupData'),
+  purgeBackups: document.querySelector('#btnPurgeBackups'),
   dbOnly: document.querySelector('#backupDbOnly'),
-  backupPath: document.querySelector('#backupPath'),
-  pickBackupPath: document.querySelector('#btnPickBackupPath'),
-  backupPathPicker: document.querySelector('#backupPathPicker'),
-  backupPickerPath: document.querySelector('#backupPickerPath'),
-  backupPickerDirectories: document.querySelector('#backupPickerDirectories'),
-  backupPickerUp: document.querySelector('#backupPickerUp'),
-  backupPickerOpen: document.querySelector('#backupPickerOpen'),
-  backupPickerSelect: document.querySelector('#backupPickerSelect'),
-  backupPickerStatus: document.querySelector('#backupPickerStatus'),
   pathStatus: document.querySelector('#backupPathStatus'),
   dataBackupStatus: document.querySelector('#dataBackupStatus'),
   dataBackupResult: document.querySelector('#dataBackupResult'),
@@ -211,43 +203,13 @@ async function loadBackupPaths() {
   if (!response.ok) throw new Error('Unable to resolve backup paths.');
   const paths = await response.json();
   state.backupRoot = paths.backupRoot || '';
-  elements.backupPath.value = state.backupRoot;
-  setDataBackupStatus(`Default Data Backup Path: ${paths.backupRoot}/<yymmdd>`);
-}
-
-async function loadBackupDirectory(directoryPath) {
-  elements.backupPickerStatus.textContent = 'Loading folders...';
-  const response = await fetch(`/api/tool/backup-directories?path=${encodeURIComponent(directoryPath)}`);
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || 'Unable to open backup folder.');
-  elements.backupPathPicker.dataset.currentPath = result.currentPath;
-  elements.backupPickerPath.textContent = result.currentPath;
-  elements.backupPickerUp.disabled = !result.parentPath;
-  elements.backupPickerUp.dataset.parentPath = result.parentPath || '';
-  elements.backupPickerDirectories.replaceChildren();
-  result.directories.forEach((directory) => {
-    const option = document.createElement('option');
-    option.value = directory.path;
-    option.textContent = directory.name;
-    elements.backupPickerDirectories.appendChild(option);
-  });
-  elements.backupPickerStatus.textContent = `${result.directories.length} folder(s)`;
-}
-
-async function openBackupPathPicker() {
-  const currentPath = elements.backupPath.value.trim() || state.backupRoot;
-  try {
-    await loadBackupDirectory(currentPath);
-    elements.backupPathPicker.showModal();
-  } catch (error) {
-    setDataBackupStatus(error instanceof Error ? error.message : String(error), true);
-  }
+  setDataBackupStatus(`Configured backup path: ${state.backupRoot}/${backupDate()}`);
 }
 
 async function backupData() {
   const dateFolder = backupDate();
   const dbOnly = elements.dbOnly.checked;
-  const backupRoot = elements.backupPath.value.trim();
+  const backupRoot = state.backupRoot;
   const destination = backupRoot
     ? `${backupRoot}/${dateFolder}${dbOnly ? '/db' : ''}`
     : `~/backup/${dateFolder}${dbOnly ? '/db' : ''}`;
@@ -276,6 +238,50 @@ async function backupData() {
     setDataBackupStatus(error instanceof Error ? error.message : String(error), true);
   } finally {
     elements.backupData.disabled = false;
+  }
+}
+
+async function purgeOldBackups() {
+  const backupRoot = state.backupRoot;
+  elements.purgeBackups.disabled = true;
+  try {
+    const query = backupRoot ? `?path=${encodeURIComponent(backupRoot)}` : '';
+    const previewResponse = await fetch(`/api/tool/old-backups${query}`);
+    const preview = await previewResponse.json();
+    if (!previewResponse.ok) throw new Error(preview.error || 'Unable to inspect old backups.');
+    const directories = Array.isArray(preview.directories) ? preview.directories : [];
+    if (directories.length === 0) {
+      setDataBackupStatus(`No dated backups before ${preview.today} were found.`);
+      return;
+    }
+
+    const message = [
+      `This will permanently delete ${directories.length} backup folder(s) older than today (${preview.today}).`,
+      '',
+      ...directories,
+      '',
+      'Continue?',
+    ].join('\n');
+    if (!window.confirm(message)) return;
+
+    setDataBackupStatus('Purging old backups...');
+    const response = await fetch('/api/tool/purge-old-backups', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ backupRoot }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Unable to purge old backups.');
+    setDataBackupStatus(`Deleted ${result.deleted.length} old backup folder(s).`);
+    elements.dataBackupResult.textContent = `Purged: ${result.deleted.join(', ')}`;
+    elements.dataBackupResult.classList.remove('error');
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    elements.dataBackupResult.textContent = message;
+    elements.dataBackupResult.classList.add('error');
+    setDataBackupStatus(message, true);
+  } finally {
+    elements.purgeBackups.disabled = false;
   }
 }
 
@@ -363,23 +369,7 @@ async function loadTable(tableName) {
 }
 
 elements.backupData?.addEventListener('click', () => backupData());
-elements.pickBackupPath?.addEventListener('click', () => openBackupPathPicker());
-elements.backupPickerUp?.addEventListener('click', () => {
-  const parentPath = elements.backupPickerUp.dataset.parentPath;
-  if (parentPath) loadBackupDirectory(parentPath).catch((error) => {
-    elements.backupPickerStatus.textContent = error instanceof Error ? error.message : String(error);
-  });
-});
-elements.backupPickerOpen?.addEventListener('click', () => {
-  const selectedPath = elements.backupPickerDirectories.value;
-  if (selectedPath) loadBackupDirectory(selectedPath).catch((error) => {
-    elements.backupPickerStatus.textContent = error instanceof Error ? error.message : String(error);
-  });
-});
-elements.backupPickerSelect?.addEventListener('click', () => {
-  elements.backupPath.value = elements.backupPathPicker.dataset.currentPath || '';
-  elements.backupPathPicker.close();
-});
+elements.purgeBackups?.addEventListener('click', () => purgeOldBackups());
 elements.database?.addEventListener('change', () => loadTables(elements.database.value).catch((error) => setStatus(error.message, true)));
 elements.table?.addEventListener('change', () => loadTable(elements.table.value).catch((error) => setStatus(error.message, true)));
 elements.enableTrade?.addEventListener('change', () => saveModuleSettings());

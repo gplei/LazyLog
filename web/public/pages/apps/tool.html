@@ -69,35 +69,16 @@
             <h3>sqlite databases</h3>
             <p id="backupPathStatus" class="muted">Loading current data path...</p>
             <p class="muted">Full data backup includes the SQLite databases, uploaded images, thumbnails, favorite images, favicons, and other files under the current data root. Enable DB only to back up the SQLite databases without the image and file data.</p>
-            <div id="dataBackupStatus" class="status" role="status" aria-live="polite">Loading backup path...</div>
-            <div class="form-row">
-              <label class="module-panel-label" for="backupPath">Backup Path (server)</label>
-              <input id="backupPath" class="module-control" type="text" placeholder="Configured backup path" autocomplete="off">
-              <button id="btnPickBackupPath" class="module-control" type="button">Choose…</button>
-              <span class="muted">Leave blank to use the configured backup path.</span>
-            </div>
+            <div id="dataBackupStatus" class="status" role="status" aria-live="polite">Configured backup path: loading...</div>
             <div class="form-row">
               <label class="module-setting-option" for="backupDbOnly">
                 <input id="backupDbOnly" type="checkbox" checked>
                 <span>DB only</span>
               </label>
               <button id="btnBackupData" class="module-control" type="button" title="Back up full data, or databases only when DB only is checked.">Backup Data</button>
+              <button id="btnPurgeBackups" class="module-control danger" type="button" title="Permanently delete dated backups older than today.">Purge old backups</button>
               <span id="dataBackupResult" class="status" role="status" aria-live="polite"></span>
             </div>
-            <dialog id="backupPathPicker">
-              <form method="dialog">
-                <h3>Choose Backup Folder</h3>
-                <p id="backupPickerPath" class="muted"></p>
-                <select id="backupPickerDirectories" size="10" aria-label="Server folders"></select>
-                <div class="form-row">
-                  <button id="backupPickerUp" type="button">Up</button>
-                  <button id="backupPickerOpen" type="button">Open Folder</button>
-                  <button id="backupPickerSelect" type="button">Select This Folder</button>
-                  <button id="backupPickerCancel" type="submit">Cancel</button>
-                </div>
-                <div id="backupPickerStatus" class="status" role="status" aria-live="polite"></div>
-              </form>
-            </dialog>
             <div class="form-row">
               <label class="module-panel-label" for="selToolDatabase">Browse Data</label>
               <select id="selToolDatabase" class="module-control" aria-label="Database">

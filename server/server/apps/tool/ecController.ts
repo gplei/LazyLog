@@ -405,7 +405,7 @@ export async function listBackupDirectories(request: Request, response: Response
 }
 
 function requestedBackupRoot(request: Request, response: Response): string | undefined {
-  const requestedPath = request.body?.backupRoot;
+  const requestedPath = request.method === 'GET' ? request.query.path : request.body?.backupRoot;
   if (requestedPath === undefined || requestedPath === null || (typeof requestedPath === 'string' && requestedPath.trim() === '')) {
     return env.backupRoot;
   }
@@ -425,6 +425,51 @@ function requestedBackupRoot(request: Request, response: Response): string | und
     return undefined;
   }
   return backupRoot;
+}
+
+function isOldBackupDirectory(name: string, today: Date) {
+  const match = /^(\d{2})(\d{2})(\d{2})$/.exec(name);
+  if (!match) return false;
+  const year = 2000 + Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) return false;
+  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  return date < todayStart;
+}
+
+async function getOldBackupDirectories(backupRoot: string) {
+  const entries = await fs.readdir(backupRoot, { withFileTypes: true });
+  return entries
+    .filter((entry) => entry.isDirectory() && isOldBackupDirectory(entry.name, new Date()))
+    .map((entry) => entry.name)
+    .sort();
+}
+
+export async function listOldBackups(request: Request, response: Response) {
+  const backupRoot = requestedBackupRoot(request, response);
+  if (!backupRoot) return;
+  try {
+    const directories = await getOldBackupDirectories(backupRoot);
+    response.json({ backupRoot, today: backupDate(), directories });
+  } catch {
+    response.status(400).json({ error: `Unable to inspect backup directory: ${backupRoot}` });
+  }
+}
+
+export async function purgeOldBackups(request: Request, response: Response) {
+  const backupRoot = requestedBackupRoot(request, response);
+  if (!backupRoot) return;
+  try {
+    const directories = await getOldBackupDirectories(backupRoot);
+    for (const directory of directories) {
+      await fs.rm(path.join(backupRoot, directory), { recursive: true, force: false });
+    }
+    response.json({ backupRoot, deleted: directories });
+  } catch {
+    response.status(400).json({ error: `Unable to purge old backups in: ${backupRoot}` });
+  }
 }
 
 export async function backupDataRoot(request: Request, response: Response) {

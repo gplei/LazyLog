@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { addHaydayIngredient, backupDataRoot, backupDatabases, deleteDatabaseTableRow, deleteHaydayEntity, downloadDatabaseBackup, getBackupPaths, getDatabaseTable, getModuleSettings, getModuleStagingColumns, getQuickLinkGroupSettings, listBackupDirectories, listDatabaseTables, listDatabases, saveHaydayAccount, saveHaydayBuilding, saveHaydayProduct, seedHaydayIcons, updateDatabaseTable, updateModuleSettings, updateModuleStagingColumns, updateQuickLinkGroupSetting } from './ecController';
+import { addHaydayIngredient, backupDataRoot, backupDatabases, deleteDatabaseTableRow, deleteHaydayEntity, downloadDatabaseBackup, getBackupPaths, getDatabaseTable, getModuleSettings, getModuleStagingColumns, getQuickLinkGroupSettings, listBackupDirectories, listDatabaseTables, listDatabases, listOldBackups, purgeOldBackups, saveHaydayAccount, saveHaydayBuilding, saveHaydayProduct, seedHaydayIcons, updateDatabaseTable, updateModuleSettings, updateModuleStagingColumns, updateQuickLinkGroupSetting } from './ecController';
 
 export const toolRouter = Router();
 
@@ -12,8 +12,10 @@ toolRouter.get('/tool/quick-link-groups', getQuickLinkGroupSettings);
 toolRouter.put('/tool/quick-link-groups', updateQuickLinkGroupSetting);
 toolRouter.get('/tool/backup-paths', getBackupPaths);
 toolRouter.get('/tool/backup-directories', listBackupDirectories);
+toolRouter.get('/tool/old-backups', listOldBackups);
 toolRouter.post('/tool/backup-data', backupDataRoot);
 toolRouter.post('/tool/backup-databases', backupDatabases);
+toolRouter.post('/tool/purge-old-backups', purgeOldBackups);
 toolRouter.post('/tool/seed-hayday-icons', seedHaydayIcons);
 toolRouter.get('/tool/database/:key', downloadDatabaseBackup);
 toolRouter.get('/tool/database/:key/tables', listDatabaseTables);
