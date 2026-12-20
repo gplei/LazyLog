@@ -599,7 +599,7 @@ async function initializeJournal() {
     if (!loadedSavedJournal) await loadActiveTagNames();
     dateInput.value = loadedSavedJournal?.date || formatLocalDate(new Date());
     dateInput.disabled = !loadedSavedJournal;
-    titleInput.value = generateJournalTitle();
+    titleInput.value = loadedSavedJournal?.title?.trim() || generateJournalTitle();
     if (getFilters().size === 0) {
       statusElement.textContent = 'No filter is applied. Choose a filter before opening a Journal.';
       statusElement.classList.add('error');
