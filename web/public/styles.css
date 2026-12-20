@@ -90,7 +90,7 @@ img {
 }
 
 .data-table {
-  width: 100%;
+  width: auto;
   border-collapse: collapse;
   color: #111827;
   font-size: 13px;
@@ -3883,7 +3883,7 @@ h1 {
   justify-content: flex-end;
   gap: 8px;
   flex: 0 0 auto;
-  width: 100%;
+  width: auto;
   min-height: 30px;
   padding: 0 8px 6px 0;
   color: #6b7280;
@@ -4361,6 +4361,17 @@ h1 {
 
 .status.error {
   color: #dc2626;
+}
+
+.entry-list-status-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.entry-list-status-row > .status {
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .entries {

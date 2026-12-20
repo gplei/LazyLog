@@ -130,7 +130,13 @@
               </div>
             </div>
           </div>
-          <div id="status" class="status"></div>
+          <div class="entry-list-status-row">
+            <div id="status" class="status"></div>
+            <div id="entries-selection-controls" class="entries-selection-controls" hidden>
+              <span id="bulk-selection-count">0 selected</span>
+              <input id="bulk-select-all" type="checkbox" aria-label="Select all visible Logs" title="Select all visible Logs">
+            </div>
+          </div>
           <form id="new-entry-inline" class="new-entry-inline" hidden>
             <textarea id="new-entry-text" placeholder="New Log" aria-label="New Log text" required></textarea>
             <div class="new-entry-inline-actions">
@@ -138,12 +144,7 @@
               <button id="new-entry-cancel" class="button secondary" type="button">Cancel</button>
             </div>
           </form>
-          <div id="entries" class="entries">
-            <div id="entries-selection-controls" class="entries-selection-controls" hidden>
-              <span id="bulk-selection-count">0 selected</span>
-              <input id="bulk-select-all" type="checkbox" aria-label="Select all visible Logs" title="Select all visible Logs">
-            </div>
-          </div>
+          <div id="entries" class="entries"></div>
           <div id="entries-sentinel" class="entries-sentinel" aria-hidden="true"></div>
         </section>
       </div>

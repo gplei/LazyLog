@@ -725,8 +725,7 @@ function layoutMobileEntries() {
   if (!cards.length) return;
   const columnCount = window.innerWidth >= 480 ? 3 : 2;
   const gap = 8;
-  const topPadding = (Number.parseFloat(window.getComputedStyle(container).paddingTop) || 0)
-    + (elements.entriesSelectionControls.hidden ? 0 : elements.entriesSelectionControls.offsetHeight);
+  const topPadding = Number.parseFloat(window.getComputedStyle(container).paddingTop) || 0;
   const columnWidth = (container.clientWidth - gap * (columnCount - 1)) / columnCount;
   const columnHeights = Array(columnCount).fill(topPadding);
 
@@ -746,7 +745,6 @@ function layoutMobileEntries() {
 function renderEntries(entries, { append = false } = {}) {
   if (!append) {
     elements.entries.innerHTML = '';
-    elements.entries.append(elements.entriesSelectionControls);
   }
 
   if (entries.length === 0 && !append) {
