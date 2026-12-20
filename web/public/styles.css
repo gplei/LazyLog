@@ -1825,7 +1825,11 @@ body.is-resizing-table-column {
 }
 
 .journal-page {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
   min-height: 100vh;
+  overflow: hidden;
 }
 
 .journal-heading {
@@ -2330,6 +2334,10 @@ body.is-resizing-table-column {
 .journal-content {
   width: min(1080px, 100%);
   max-width: none;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin: 0 auto;
   border: 1px solid #e2e8f0;
   border-radius: 16px;
@@ -3869,6 +3877,31 @@ h1 {
   font-weight: 650;
 }
 
+.entries-selection-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 8px 6px 0;
+  color: #6b7280;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.entries-selection-controls[hidden] {
+  display: none;
+}
+
+.entries-selection-controls input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: #2563eb;
+}
+
 .bulk-entry-actions[hidden] {
   display: none;
 }
@@ -3903,6 +3936,29 @@ h1 {
   color: #374151;
   font-size: 12px;
   font-weight: 650;
+}
+
+.bulk-tag-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #374151;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.bulk-tag-mode label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bulk-tag-mode input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: #2563eb;
 }
 
 .bulk-tag-input-wrap {
@@ -3968,7 +4024,7 @@ h1 {
   position: absolute;
   z-index: 2;
   top: 8px;
-  left: 8px;
+  right: 8px;
   display: inline-flex;
   width: 22px;
   height: 22px;
@@ -3982,6 +4038,10 @@ h1 {
   font-size: 15px;
   line-height: 1;
   box-shadow: 0 1px 3px rgb(15 23 42 / 18%);
+}
+
+.entry-card.is-selection-mode .entry-body {
+  padding-right: 44px;
 }
 
 .entry-card.is-selected .entry-selection-toggle {
@@ -6607,9 +6667,11 @@ html.theme-preview body {
   .journal-page {
     width: 100%;
     max-width: none;
+    height: auto;
     min-height: 0;
     margin: 0;
     padding: 0;
+    overflow: visible;
   }
 
   .journal-page > :not(.journal-content) {
@@ -6700,6 +6762,9 @@ html.theme-preview body {
 
   .journal-content {
     max-width: none;
+    min-height: 0;
+    overflow: visible;
+    flex: none;
     margin: 0;
     border: 0;
     border-radius: 0;

@@ -225,6 +225,38 @@ export function addTagToEntries(entryIds: number[], tagName: string) {
   return addTag();
 }
 
+export function removeTagFromEntries(entryIds: number[], tagName: string) {
+  const normalizedTagNames = parseTagNames(tagName);
+  const uniqueEntryIds = Array.from(new Set(entryIds.filter((id) => Number.isInteger(id) && id > 0)));
+  if (normalizedTagNames.length !== 1 || uniqueEntryIds.length === 0) return 0;
+
+  const tag = getRow<{ id: number }>('select id from tag where name = ?', [normalizedTagNames[0]]);
+  if (!tag) return 0;
+
+  const removeTag = db.transaction(() => {
+    const deleteEntryTag = db.prepare('delete from entry_tag where entry_id = ? and tag_id = ?');
+    const touchEntry = db.prepare(
+      `update entry
+       set updated_at = CURRENT_TIMESTAMP,
+           updated_at_iso = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+       where id = ?`,
+    );
+    let changedCount = 0;
+
+    for (const entryId of uniqueEntryIds) {
+      const result = deleteEntryTag.run(entryId, tag.id);
+      if (result.changes > 0) {
+        touchEntry.run(entryId);
+        changedCount += 1;
+      }
+    }
+
+    return changedCount;
+  });
+
+  return removeTag();
+}
+
 function hasMediaReferences(mediaId: number) {
   const row = getRow<{ ref_count: number }>(
     `select count(*) as ref_count

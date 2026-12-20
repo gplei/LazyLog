@@ -9,26 +9,52 @@ It has two clients:
 
 The server keeps the main database and backup. The iOS app synchronizes with it when the server is reachable.
 
+## Repository and data directories
+
+The Git repository and LazyLog's runtime data are separate directories. In this development workspace, the repository is named `dev`; the repository may also be cloned using the name `LazyLog`.
+
+```text
+LazyLog/
+├── dev/                 # LazyLog source repository
+│   ├── server/
+│   ├── web/
+│   ├── ios/
+│   └── package.json
+└── data/                # Runtime data, independent from the repository
+    ├── db/              # SQLite databases
+    ├── uploads/         # Uploaded images
+    ├── favicons/        # Downloaded qLink favicons
+    └── ...
+```
+
+The data directory is selected by `DATA_ROOT` in `.env.local` or `.env`. The default example configuration uses `../data`, so running the server from the repository directory keeps databases and personal files outside the Git checkout. Do not commit the data directory.
+
 ## Start the Web app
 
 Requirements:
 
 - Node.js (npm is included with Node.js)
+- Git
 
 If Node.js is not installed, download the **LTS** installer from the [official Node.js download page](https://nodejs.org/en/download/). npm is included with Node.js.
 
-After installation, verify it:
+If Git is not installed, download it from the [official Git download page](https://git-scm.com/downloads), or install the platform's standard developer tools that include Git.
+
+After installation, verify Node.js, npm, and Git:
 
 ```sh
 node --version
 npm --version
+git --version
 ```
 
 Clone the repository first:
 
 ```sh
-git clone https://github.com/gplei/LazyLog.git
+mkdir LazyLog
 cd LazyLog
+git clone https://github.com/gplei/LazyLog.git dev
+cd dev
 ```
 
 From the project directory:

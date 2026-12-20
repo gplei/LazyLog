@@ -80,8 +80,10 @@ const state = {
   detailPhotoDeleteConfirmSide: 'left',
   detailPhotoOrderSaving: false,
   tagSuggestionRequestId: 0,
+  bulkTagSuggestionRequestId: 0,
   entrySelectionMode: false,
   selectedEntryIDs: new Set(),
+  bulkTagMode: 'add',
 };
 
 const elements = {
@@ -161,6 +163,7 @@ const elements = {
   closeGallery: document.querySelector('#close-gallery'),
   entries: document.querySelector('#entries'),
   entriesSentinel: document.querySelector('#entries-sentinel'),
+  entriesSelectionControls: document.querySelector('#entries-selection-controls'),
   newEntryInline: document.querySelector('#new-entry-inline'),
   newEntryText: document.querySelector('#new-entry-text'),
   newEntrySave: document.querySelector('#new-entry-save'),
@@ -168,8 +171,10 @@ const elements = {
   toggleEntrySelection: document.querySelector('#toggle-entry-selection'),
   bulkEntryActions: document.querySelector('#bulk-entry-actions'),
   bulkSelectionCount: document.querySelector('#bulk-selection-count'),
+  bulkSelectAll: document.querySelector('#bulk-select-all'),
   bulkTagHint: document.querySelector('#bulk-tag-hint'),
   bulkTagEditor: document.querySelector('#bulk-tag-editor'),
+  bulkTagModes: document.querySelectorAll('input[name="bulk-tag-mode"]'),
   bulkTrashSelected: document.querySelector('#bulk-trash-selected'),
   cancelEntrySelection: document.querySelector('#cancel-entry-selection'),
   bulkTagInput: document.querySelector('#bulk-tag-input'),
@@ -231,7 +236,16 @@ function setStatus(message, isError = false) {
 
 async function requestJson(url, options) {
   const response = await fetch(url, options);
-  const data = await response.json();
+  const responseText = await response.text();
+  let data = {};
+  if (responseText.trim()) {
+    try {
+      data = JSON.parse(responseText);
+    } catch {
+      if (response.ok) return {};
+      throw new Error('Request failed');
+    }
+  }
 
   if (!response.ok) {
     throw new Error(data.error || 'Request failed');
@@ -663,7 +677,7 @@ function renderEntryCard(entry) {
     ? `<button class="entry-selection-toggle" type="button" data-entry-selection-toggle="${entryId}" aria-label="${isSelected ? 'Deselect' : 'Select'} Log" aria-pressed="${isSelected}">${isSelected ? '✓' : ''}</button>`
     : '';
   return `
-    <article class="entry-card${isSelected ? ' is-selected' : ''}" data-entry-id="${entry.id}">
+    <article class="entry-card${isSelected ? ' is-selected' : ''}${state.entrySelectionMode ? ' is-selection-mode' : ''}" data-entry-id="${entry.id}">
       ${selectionToggle}
       ${
         entry.cover_photo_path
@@ -711,7 +725,8 @@ function layoutMobileEntries() {
   if (!cards.length) return;
   const columnCount = window.innerWidth >= 480 ? 3 : 2;
   const gap = 8;
-  const topPadding = Number.parseFloat(window.getComputedStyle(container).paddingTop) || 0;
+  const topPadding = (Number.parseFloat(window.getComputedStyle(container).paddingTop) || 0)
+    + (elements.entriesSelectionControls.hidden ? 0 : elements.entriesSelectionControls.offsetHeight);
   const columnWidth = (container.clientWidth - gap * (columnCount - 1)) / columnCount;
   const columnHeights = Array(columnCount).fill(topPadding);
 
@@ -731,10 +746,11 @@ function layoutMobileEntries() {
 function renderEntries(entries, { append = false } = {}) {
   if (!append) {
     elements.entries.innerHTML = '';
+    elements.entries.append(elements.entriesSelectionControls);
   }
 
   if (entries.length === 0 && !append) {
-    elements.entries.innerHTML = '<p class="empty-state">No Logs yet.</p>';
+    elements.entries.insertAdjacentHTML('beforeend', '<p class="empty-state">No Logs yet.</p>');
     return;
   }
 
@@ -743,19 +759,25 @@ function renderEntries(entries, { append = false } = {}) {
   if (append) {
     elements.entries.insertAdjacentHTML('beforeend', fragment);
   } else {
-    elements.entries.innerHTML = fragment;
+    elements.entries.insertAdjacentHTML('beforeend', fragment);
   }
   window.requestAnimationFrame(layoutMobileEntries);
 }
 
 function syncEntrySelectionControls() {
   const selectedCount = state.selectedEntryIDs.size;
+  const visibleEntryIDs = state.entries.map((entry) => Number(entry.id));
+  const selectedVisibleCount = visibleEntryIDs.filter((entryId) => state.selectedEntryIDs.has(entryId)).length;
   elements.toggleEntrySelection.setAttribute('aria-pressed', String(state.entrySelectionMode));
   elements.toggleEntrySelection.textContent = state.entrySelectionMode ? 'Selecting' : 'Select';
   elements.bulkEntryActions.hidden = !state.entrySelectionMode;
+  elements.entriesSelectionControls.hidden = !state.entrySelectionMode;
   elements.newEntry.hidden = state.entrySelectionMode;
   elements.moreMenu.hidden = state.entrySelectionMode;
   elements.bulkSelectionCount.textContent = `${selectedCount} selected`;
+  elements.bulkSelectAll.checked = visibleEntryIDs.length > 0 && selectedVisibleCount === visibleEntryIDs.length;
+  elements.bulkSelectAll.indeterminate = selectedVisibleCount > 0 && selectedVisibleCount < visibleEntryIDs.length;
+  elements.bulkSelectAll.disabled = visibleEntryIDs.length === 0;
   elements.bulkTagHint.hidden = selectedCount > 0;
   elements.bulkTagEditor.hidden = selectedCount === 0;
   elements.bulkTrashSelected.hidden = selectedCount === 0 || state.trashMode;
@@ -764,9 +786,12 @@ function syncEntrySelectionControls() {
 function toggleEntrySelectionMode() {
   state.entrySelectionMode = !state.entrySelectionMode;
   state.selectedEntryIDs.clear();
+  state.bulkTagMode = 'add';
   if (elements.moreMenu) elements.moreMenu.open = false;
   elements.bulkTagInput.value = '';
+  elements.bulkTagInput.placeholder = 'Type a tag';
   elements.bulkTagSuggestions.innerHTML = '';
+  elements.bulkTagModes.forEach((input) => { input.checked = input.value === state.bulkTagMode; });
   syncEntrySelectionControls();
   renderEntries(state.entries);
 }
@@ -774,8 +799,11 @@ function toggleEntrySelectionMode() {
 function cancelEntrySelection() {
   state.entrySelectionMode = false;
   state.selectedEntryIDs.clear();
+  state.bulkTagMode = 'add';
   elements.bulkTagInput.value = '';
+  elements.bulkTagInput.placeholder = 'Type a tag';
   elements.bulkTagSuggestions.innerHTML = '';
+  elements.bulkTagModes.forEach((input) => { input.checked = input.value === state.bulkTagMode; });
   syncEntrySelectionControls();
   renderEntries(state.entries);
 }
@@ -787,14 +815,36 @@ function toggleSelectedEntry(entryId) {
   renderEntries(state.entries);
 }
 
+function toggleAllVisibleEntries() {
+  const entryIDs = state.entries.map((entry) => Number(entry.id));
+  const allSelected = entryIDs.length > 0 && entryIDs.every((entryId) => state.selectedEntryIDs.has(entryId));
+  entryIDs.forEach((entryId) => {
+    if (allSelected) state.selectedEntryIDs.delete(entryId);
+    else state.selectedEntryIDs.add(entryId);
+  });
+  syncEntrySelectionControls();
+  renderEntries(state.entries);
+}
+
 async function renderBulkTagSuggestions() {
   const query = elements.bulkTagInput.value.trim();
+  const requestId = ++state.bulkTagSuggestionRequestId;
   if (!query) {
     elements.bulkTagSuggestions.innerHTML = '';
     return;
   }
 
-  const suggestions = await fetchTagSuggestions(query);
+  let suggestions;
+  try {
+    suggestions = await fetchTagSuggestions(query, { throwOnError: true });
+  } catch (error) {
+    if (requestId === state.bulkTagSuggestionRequestId) {
+      elements.bulkTagSuggestions.innerHTML = '';
+      setStatus(error instanceof Error ? error.message : String(error), true);
+    }
+    return;
+  }
+  if (requestId !== state.bulkTagSuggestionRequestId || elements.bulkTagInput.value.trim() !== query) return;
   const suggestionNames = [...new Set([...suggestions, query])];
   elements.bulkTagSuggestions.innerHTML = suggestionNames
     .map((tag) => `<button class="bulk-tag-suggestion" type="button" data-bulk-tag="${escapeHtml(tag)}">${escapeHtml(tag)}</button>`)
@@ -804,8 +854,9 @@ async function renderBulkTagSuggestions() {
 async function applyBulkTag(tagValue) {
   const tag = String(tagValue || '').trim();
   const entryIds = Array.from(state.selectedEntryIDs);
+  const action = state.bulkTagMode;
   if (entryIds.length === 0) {
-    setStatus('Select at least one Log before adding a tag.', true);
+    setStatus(`Select at least one Log before ${action === 'remove' ? 'removing' : 'adding'} a tag.`, true);
     return;
   }
   if (!tag) return;
@@ -814,7 +865,7 @@ async function applyBulkTag(tagValue) {
     const result = await requestJson('/api/entries/tags', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ entry_ids: entryIds, tag }),
+      body: JSON.stringify({ entry_ids: entryIds, tag, action }),
     });
     elements.bulkTagInput.value = '';
     elements.bulkTagSuggestions.innerHTML = '';
@@ -824,14 +875,24 @@ async function applyBulkTag(tagValue) {
     const updatedCount = Number(result.updated_count ?? 0);
     const selectedCount = Number(result.selected_count ?? entryIds.length);
     const skippedCount = Math.max(0, selectedCount - updatedCount);
+    const verb = action === 'remove' ? 'Removed' : 'Added';
+    const skippedMessage = skippedCount > 0
+      ? ` ${skippedCount} selected Logs ${action === 'remove' ? 'did not have this tag' : 'already had this tag'}.`
+      : '';
     const message = updatedCount === 0
-      ? `No selected Logs changed; all ${selectedCount} already had tag “${tag}”.`
-      : `Added tag “${tag}” to ${updatedCount} of ${selectedCount} selected Logs.${skippedCount > 0 ? ` ${skippedCount} already had this tag.` : ''}`;
+      ? `No selected Logs changed; ${action === 'remove' ? `none had tag “${tag}”` : `all ${selectedCount} already had tag “${tag}”`}.`
+      : `${verb} tag “${tag}” on ${updatedCount} of ${selectedCount} selected Logs.${skippedMessage}`;
     setStatus(message);
   } catch (error) {
     setStatus(error instanceof Error ? error.message : String(error), true);
     syncEntrySelectionControls();
   }
+}
+
+function updateBulkTagMode(event) {
+  state.bulkTagMode = event.target.value === 'remove' ? 'remove' : 'add';
+  elements.bulkTagInput.placeholder = state.bulkTagMode === 'remove' ? 'Tag to remove' : 'Type a tag';
+  elements.bulkTagInput.focus();
 }
 
 async function moveSelectedToTrash() {
@@ -1678,13 +1739,14 @@ function stepGallery(delta) {
   renderPhotoGallery(gallery.entry, gallery.index + delta);
 }
 
-async function fetchTagSuggestions(query) {
+async function fetchTagSuggestions(query, { throwOnError = false } = {}) {
   if (!query) return [];
 
   try {
     const data = await requestJson(`/api/tags?search=${encodeURIComponent(query)}`);
     return data.tags || [];
-  } catch {
+  } catch (error) {
+    if (throwOnError) throw error;
     return [];
   }
 }
@@ -4109,6 +4171,8 @@ function initializeEvents() {
   elements.newEntryCancel.addEventListener('click', closeInlineNewEntry);
   elements.toggleEntrySelection.addEventListener('click', toggleEntrySelectionMode);
   elements.cancelEntrySelection.addEventListener('click', cancelEntrySelection);
+  elements.bulkSelectAll.addEventListener('change', toggleAllVisibleEntries);
+  elements.bulkTagModes.forEach((input) => input.addEventListener('change', updateBulkTagMode));
   elements.bulkTagInput.addEventListener('input', () => void renderBulkTagSuggestions());
   elements.bulkTagInput.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {

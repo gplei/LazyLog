@@ -81,10 +81,12 @@
               </div>
               <div class="entry-section-actions">
                 <div id="bulk-entry-actions" class="bulk-entry-actions" hidden>
-                  <span id="bulk-selection-count">0 selected</span>
                   <span id="bulk-tag-hint" class="bulk-tag-hint">Select Logs to add a tag</span>
                   <div id="bulk-tag-editor" class="bulk-tag-editor">
-                    <label class="bulk-add-tag-label" for="bulk-tag-input">Add tag</label>
+                    <span class="bulk-tag-mode" role="radiogroup" aria-label="Tag action">
+                      <label title="Add this tag to all selected Logs"><input type="radio" name="bulk-tag-mode" value="add" aria-label="Add tag" checked> Add</label>
+                      <label title="Remove this tag from all selected Logs"><input type="radio" name="bulk-tag-mode" value="remove" aria-label="Remove tag"> Remove</label>
+                    </span>
                     <div class="bulk-tag-input-wrap">
                       <input id="bulk-tag-input" type="text" placeholder="Type a tag" autocomplete="off">
                       <div id="bulk-tag-suggestions" class="bulk-tag-suggestions" role="listbox"></div>
@@ -136,7 +138,12 @@
               <button id="new-entry-cancel" class="button secondary" type="button">Cancel</button>
             </div>
           </form>
-          <div id="entries" class="entries"></div>
+          <div id="entries" class="entries">
+            <div id="entries-selection-controls" class="entries-selection-controls" hidden>
+              <span id="bulk-selection-count">0 selected</span>
+              <input id="bulk-select-all" type="checkbox" aria-label="Select all visible Logs" title="Select all visible Logs">
+            </div>
+          </div>
           <div id="entries-sentinel" class="entries-sentinel" aria-hidden="true"></div>
         </section>
       </div>

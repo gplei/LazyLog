@@ -6,6 +6,7 @@ add a new entry|yes|yes|with date and entry field; tags/images are managed separ
 edit an entry|yes|yes|Edit view edits the entry field and date only
 browse entries|yes|yes|
 entry card actions|yes|yes|pin, view journal, edit, delete
+bulk Log selection|yes|no|selection mode with Select All, bulk Add/Remove tag, ZIP export, and move selected Logs to Trash
 create a journal preset|yes|no|journal preset is a set of filter for entries
 edit a journal preset|yes|no|date and title
 browse journal preset|yes|yes|
@@ -29,8 +30,9 @@ This comparison is based on the current implementation in `web/public`, `ios/Laz
 | Create an entry | New Log editor accepts date, text, tags, and multiple images. | New Log editor accepts date, text, tags, and multiple PhotosPicker images. New entries are saved locally first and uploaded when possible. | Web creates the server record immediately. iOS is local-first and may display a local negative ID until sync completes. |
 | Edit an entry | Edit view edits the date and entry field. | Edit view edits the date and entry field. | Tags and photos are intentionally not edited here. |
 | Entry card actions | Entry cards expose pin, Journal, edit, and delete actions. | Entry cards expose pin, Journal, edit, and delete actions. | These are entry-level actions and are kept on the card. |
+| Bulk Log selection | Selection mode provides per-Log checkboxes, a master Select All checkbox aligned above the cards, selected-count feedback, ZIP export, bulk tag actions, and moving selected Logs to Trash. | Not available. | The Web master checkbox selects the currently loaded Logs; Add/Remove tag uses radio options and tag suggestions. |
 | Delete an entry | Entry card delete moves entries to Trash; Trash supports restore and permanent deletion/emptying. | Entry card delete moves an entry to server Trash. | iOS does not provide the web Trash browsing, restore, permanent-delete, or Empty Trash UI. |
-| Tags | Detail view adds/removes tags; the Logs page also supports tag search and tag chips. | Detail view adds/removes tags; the main list supports tag search. | Tag editing is separate from the Edit view. |
+| Tags | Detail view adds/removes tags; the Logs page supports tag search, tag chips, bulk Add/Remove tag actions, and rename/delete controls for unused tags. | Detail view adds/removes tags; the main list supports tag search. | Tag editing is separate from the Edit view. Trash links count as tag usage, so an unused-tag delete control appears only when no entry links remain. |
 | Pin an entry | Pin/unpin is available on the entry card and through the pinned filter. | Pin/unpin is available on the entry card. | Pin state is synchronized through the normal sync engine. |
 | Search and filters | Supports tag, description, exact date, month, month-and-day, date range, pinned, untagged, Trash, and Log ID filters. | Main list supports tag filtering. Saved Journal Presets can apply server-side filters when opened. | iOS does not expose the web’s full date, description, Trash, untagged, or ID filter controls in the main list. |
 | Location metadata | Not exposed in the Web UI. | New Logs automatically capture coordinates when available before local save and sync them with the Log. | The database stores nullable latitude, longitude, and location name fields; there is no location add/edit/delete UI. |

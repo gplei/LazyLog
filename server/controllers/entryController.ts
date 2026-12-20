@@ -16,6 +16,7 @@ import {
   removeJournalEntryMedia,
   updateJournalEntry,
   addTagToEntries,
+  removeTagFromEntries,
   toggleJournalEntryPin,
 } from '../repositories/journalRepository';
 import { env } from '../config/env';
@@ -382,13 +383,16 @@ export async function addTagToEntriesController(request: Request, response: Resp
     ? rawEntryIds.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0)
     : [];
   const tagName = typeof request.body?.tag === 'string' ? request.body.tag.trim() : '';
+  const action = request.body?.action === 'remove' ? 'remove' : 'add';
 
   if (entryIds.length === 0 || !tagName) {
     throw new HttpError(400, 'entry_ids and tag are required');
   }
 
-  const updatedCount = addTagToEntries(entryIds, tagName);
-  response.json({ tag: tagName, selected_count: entryIds.length, updated_count: updatedCount });
+  const updatedCount = action === 'remove'
+    ? removeTagFromEntries(entryIds, tagName)
+    : addTagToEntries(entryIds, tagName);
+  response.json({ action, tag: tagName, selected_count: entryIds.length, updated_count: updatedCount });
 }
 
 export async function updateEntry(request: Request, response: Response) {
