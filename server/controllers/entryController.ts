@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { randomUUID } from 'crypto';
 import { readdir, stat } from 'fs/promises';
 import path from 'path';
 import {
@@ -31,6 +32,7 @@ import { HttpError } from '../utils/http';
 import type { EntryLocation } from '../repositories/journalRepository';
 import { parseTagNames } from '../utils/tags';
 import { FAVORITE_DIRECTORY, normalizeUploadFilePath, resolveUploadPublicPath, THUMBNAIL_DIRECTORY } from '../utils/uploads';
+import { recordSyncDiagnostic, safeErrorMessage } from '../services/syncDiagnostics';
 
 function parseEntryId(value: unknown) {
   if (typeof value !== 'string') {
@@ -382,7 +384,46 @@ export async function getEntry(request: Request, response: Response) {
 export async function syncEntries(request: Request, response: Response) {
   const cursor = typeof request.query.cursor === 'string' ? request.query.cursor : '';
   const limit = Number(request.query.limit ?? 100);
-  response.json(await getJournalEntryChanges(cursor, limit));
+  const triggerValue = typeof request.query.trigger === 'string' ? request.query.trigger : '';
+  const trigger = triggerValue === 'initial' || triggerValue === 'incremental' ? triggerValue : 'unknown';
+  const client = typeof request.query.client === 'string' && request.query.client.trim()
+    ? request.query.client.trim().slice(0, 32)
+    : 'unknown';
+  const requestID = randomUUID();
+  const startedAt = Date.now();
+
+  try {
+    const result = await getJournalEntryChanges(cursor, limit);
+    await recordSyncDiagnostic({
+      event: 'complete',
+      request_id: requestID,
+      client,
+      trigger,
+      cursor_present: Boolean(cursor),
+      cursor_length: cursor.length,
+      limit,
+      duration_ms: Date.now() - startedAt,
+      entry_count: result.entries.length,
+      tag_count: result.tags.length,
+      has_more: result.has_more,
+      status_code: 200,
+    });
+    response.json(result);
+  } catch (error) {
+    await recordSyncDiagnostic({
+      event: 'error',
+      request_id: requestID,
+      client,
+      trigger,
+      cursor_present: Boolean(cursor),
+      cursor_length: cursor.length,
+      limit,
+      duration_ms: Date.now() - startedAt,
+      status_code: 500,
+      error: safeErrorMessage(error),
+    });
+    throw error;
+  }
 }
 
 export async function addTagToEntriesController(request: Request, response: Response) {

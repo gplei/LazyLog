@@ -172,11 +172,13 @@ struct LazyLogAPI {
         return try JSONDecoder().decode(EntriesResponse.self, from: data)
     }
 
-    func syncEntries(cursor: String, limit: Int = 100) async throws -> EntrySyncResponse {
+    func syncEntries(cursor: String, limit: Int = 100, trigger: String = "incremental") async throws -> EntrySyncResponse {
         var components = URLComponents(url: baseURL.appendingPathComponent("sync"), resolvingAgainstBaseURL: false)!
         components.queryItems = [
             URLQueryItem(name: "cursor", value: cursor),
             URLQueryItem(name: "limit", value: String(limit)),
+            URLQueryItem(name: "trigger", value: trigger),
+            URLQueryItem(name: "client", value: "ios"),
         ]
         let (data, response) = try await data(from: components.url!, timeout: Self.requestTimeout)
         try validate(response: response, data: data)

@@ -1274,7 +1274,10 @@ final class EntryRepository {
         )
         var processedEntries = 0
         while true {
-            let response = try await client.syncEntries(cursor: cursor)
+            let response = try await client.syncEntries(
+                cursor: cursor,
+                trigger: isInitialSync ? "initial" : "incremental"
+            )
             try await favoriteStore.applyServerTags(response.tags)
             for entry in response.entries {
                 if entry.deleted {
