@@ -214,39 +214,10 @@ function previewInlineText(text) {
 // are flattened to readable rows so a clipped preview never exposes raw table
 // delimiters or Markdown syntax.
 export function renderRichTextPreviewHtml(text) {
-  const lines = String(text ?? '').split(/\r?\n/);
-  const previewLines = [];
-  let inCodeBlock = false;
-
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index].trim();
-    if (/^\s*```/.test(line)) {
-      inCodeBlock = !inCodeBlock;
-      continue;
-    }
-    if (!line) continue;
-
-    if (!inCodeBlock && line.includes('|') && isTableDelimiter(lines[index + 1] ?? '')) {
-      previewLines.push(splitTableRow(line).join(' · '));
-      index += 1;
-      while (index + 1 < lines.length && lines[index + 1].trim() && lines[index + 1].includes('|')) {
-        index += 1;
-        previewLines.push(splitTableRow(lines[index]).join(' · '));
-      }
-      continue;
-    }
-
-    const normalizedLine = line
-      .replace(/^#{3,4}\s+/, '')
-      .replace(/^[-*+]\s+/, '• ')
-      .replace(/^>\s?/, '› ');
-    previewLines.push(normalizedLine);
-  }
-
-  return previewLines
-    .map(previewInlineText)
-    .filter((line) => line.replace(/<[^>]*>/g, '').trim())
-    .join('<br>');
+  const imageFreeText = String(text ?? '')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[img\s+\d+\]/gi, '');
+  return renderRichTextHtml(imageFreeText);
 }
 
 export function renderRichTextEditorHtml(text) {

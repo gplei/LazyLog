@@ -88,17 +88,20 @@ struct Photo: Codable, Identifiable {
     let id: Int
     let filePath: String
     let thumbnailPath: String?
+    let pin: Bool
 
     enum CodingKeys: String, CodingKey {
         case id
         case filePath = "file_path"
         case thumbnailPath = "thumbnail_path"
+        case pin
     }
 
-    nonisolated init(id: Int, filePath: String, thumbnailPath: String?) {
+    nonisolated init(id: Int, filePath: String, thumbnailPath: String?, pin: Bool = false) {
         self.id = id
         self.filePath = filePath
         self.thumbnailPath = thumbnailPath
+        self.pin = pin
     }
 }
 
@@ -134,6 +137,26 @@ struct SavedJournal: Codable, Identifiable {
         filterDescription = try container.decodeIfPresent(String.self, forKey: .filterDescription)
         createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt) ?? ""
         updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt) ?? ""
+    }
+
+    nonisolated init(
+        id: Int,
+        title: String,
+        date: String,
+        pin: Bool = false,
+        filter: [String: String],
+        filterDescription: String? = nil,
+        createdAt: String = "",
+        updatedAt: String = ""
+    ) {
+        self.id = id
+        self.title = title
+        self.date = date
+        self.pin = pin
+        self.filter = filter
+        self.filterDescription = filterDescription
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
     }
 
 }
@@ -380,15 +403,6 @@ final class EntryStore: ObservableObject {
             if generation == tagSearchGeneration {
                 errorMessage = error.localizedDescription
             }
-        }
-    }
-
-    func toggleTagPinned(_ suggestion: TagSuggestion, query: String) async {
-        do {
-            _ = try await repository.setTagPinned(id: suggestion.id, pin: !suggestion.pin)
-            await loadTagSuggestions(for: query)
-        } catch {
-            errorMessage = error.localizedDescription
         }
     }
 

@@ -80,6 +80,7 @@ const state = {
   detailPhotoDeleteConfirmId: null,
   detailPhotoDeleteConfirmSide: 'left',
   detailPhotoOrderSaving: false,
+  detailTagSavePromise: null,
   tagSuggestionRequestId: 0,
   bulkTagSuggestionRequestId: 0,
   entrySelectionMode: false,
@@ -699,7 +700,7 @@ function renderEntryCard(entry) {
           <button class="entry-trash-action" type="button" data-entry-trash-action="${trashAction}" data-entry-id="${entryId}" aria-label="${trashActionLabel}" title="${trashActionLabel}">${state.trashMode ? '↩' : '×'}</button>
           ${permanentDeleteAction}
         </div>
-        <div class="entry-text is-rich-preview">${renderRichTextPreviewHtml(entry.raw_text)}</div>
+        <div class="entry-text is-rich-preview rich-text-rendered">${renderRichTextPreviewHtml(entry.raw_text)}</div>
         ${renderTags(entry.tags, true)}
       </div>
     </article>
@@ -1587,7 +1588,8 @@ async function saveDetailTags(names) {
   if (!entry) return;
   const uniqueNames = Array.from(new Set(names.map((name) => name.trim()).filter(Boolean)));
   if (uniqueNames.join(',') === detailTagNames().join(',')) return;
-  try {
+
+  const savePromise = (async () => {
     setStatus('Saving tags...');
     const formData = new FormData();
     formData.set('raw_text', entry.raw_text);
@@ -1596,9 +1598,20 @@ async function saveDetailTags(names) {
     await requestJson(`/api/entries/${entry.id}`, { method: 'PUT', body: formData });
     await refreshEntry(entry.id);
     setStatus('Tags saved');
+  })();
+  state.detailTagSavePromise = savePromise;
+  try {
+    await savePromise;
   } catch (error) {
     setStatus(error instanceof Error ? error.message : String(error), true);
+  } finally {
+    if (state.detailTagSavePromise === savePromise) state.detailTagSavePromise = null;
   }
+}
+
+async function closeDetailView() {
+  if (state.detailTagSavePromise) await state.detailTagSavePromise;
+  closeDialog(elements.detailBackdrop);
 }
 
 function addDetailTag() {
@@ -4248,7 +4261,7 @@ function initializeEvents() {
   document.querySelector('#add-quick-link').addEventListener('click', openQuickLinkDialog);
   elements.quickLinkForm.addEventListener('submit', saveQuickLink);
   elements.closeQuickLink.addEventListener('click', () => closeDialog(elements.quickLinkBackdrop));
-  document.querySelector('#close-detail').addEventListener('click', () => closeDialog(elements.detailBackdrop));
+  document.querySelector('#close-detail').addEventListener('click', () => void closeDetailView());
   elements.detailDateInput.addEventListener('change', () => void updateEntryDateFromJournal());
   elements.editDetailEntry.addEventListener('click', openEdit);
   elements.closeEntry.addEventListener('click', () => closeEntryDialogWithConfirmation(false));
@@ -4486,6 +4499,8 @@ function initializeEvents() {
           closeEntryDialogWithConfirmation();
         } else if (backdrop === elements.imageBackdrop) {
           closeImageDialog();
+        } else if (backdrop === elements.detailBackdrop) {
+          void closeDetailView();
         } else {
           closeDialog(backdrop);
         }
@@ -4506,6 +4521,7 @@ function initializeDetailRuntime() {
         if (event.target !== backdrop || isDialogResizeCloseSuppressed()) return;
         if (backdrop === elements.entryBackdrop) closeEntryDialogWithConfirmation();
         else if (backdrop === elements.imageBackdrop) closeImageDialog();
+        else if (backdrop === elements.detailBackdrop) void closeDetailView();
         else closeDialog(backdrop);
       });
     });
@@ -4609,7 +4625,7 @@ function initializeDetailRuntime() {
     elements.entryEditImages.querySelectorAll('.dragging').forEach((card) => card.classList.remove('dragging'));
   });
 
-  document.querySelector('#close-detail').addEventListener('click', () => closeDialog(elements.detailBackdrop));
+  document.querySelector('#close-detail').addEventListener('click', () => void closeDetailView());
   elements.detailDateInput.addEventListener('change', () => void updateEntryDateFromJournal());
   elements.editDetailEntry.addEventListener('click', openEdit);
   elements.closeEntry.addEventListener('click', () => closeEntryDialogWithConfirmation(false));

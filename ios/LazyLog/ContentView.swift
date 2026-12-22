@@ -764,7 +764,7 @@ struct ContentView: View {
                     Button {
                         showingJournalList = true
                     } label: {
-                        Label("Journal Presets", systemImage: "slider.horizontal.3")
+                        Label("Journals", systemImage: "book")
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -808,6 +808,9 @@ struct ContentView: View {
             .safeAreaInset(edge: .top, spacing: 0) {
                 tagSearchHeader
             }
+            .simultaneousGesture(TapGesture().onEnded {
+                isTagSearchFocused = false
+            })
         }
     }
 
@@ -827,8 +830,6 @@ struct ContentView: View {
 
             HStack(spacing: 8) {
                 HStack(spacing: 10) {
-                    Image(systemName: "tag")
-                        .foregroundStyle(.secondary)
                     TextField("Search tags (comma-separated)", text: $tagSearchText)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -850,16 +851,6 @@ struct ContentView: View {
                         Image(systemName: "magnifyingglass")
                     }
                     .accessibilityLabel("Search by tags")
-                    if let selectedTagSuggestion {
-                        Button {
-                            Task { await store.toggleTagPinned(selectedTagSuggestion, query: tagSearchText) }
-                        } label: {
-                            Image(systemName: selectedTagSuggestion.pin ? "pin.fill" : "pin")
-                                .rotationEffect(.degrees(selectedTagSuggestion.pin ? 0 : 90))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(selectedTagSuggestion.pin ? "Unpin tag" : "Pin tag")
-                    }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
@@ -889,7 +880,7 @@ struct ContentView: View {
                                 Button {
                                     applyTagSuggestion(suggestion.name)
                                 } label: {
-                                    Label(suggestion.name, systemImage: "tag")
+                                    Text(suggestion.name)
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                         .contentShape(Rectangle())
                                 }
@@ -916,6 +907,7 @@ struct ContentView: View {
 
     private func applyTagFilter(_ tag: String) {
         let filter = normalizedTagSearch(tag)
+        isTagSearchFocused = false
         tagSearchText = filter
         Task { await store.loadEntries(tag: filter) }
     }
@@ -927,6 +919,7 @@ struct ContentView: View {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
         let filter = normalizedTagSearch((previousTags + [suggestion]).joined(separator: ", "))
+        isTagSearchFocused = false
         tagSearchText = "\(filter), "
         Task { await store.loadEntries(tag: filter) }
     }
@@ -942,11 +935,6 @@ struct ContentView: View {
         return tags.joined(separator: ", ")
     }
 
-    private var selectedTagSuggestion: TagSuggestion? {
-        let normalized = normalizedTagSearch(tagSearchText)
-        guard !normalized.contains(","), normalized == store.activeTagFilter else { return nil }
-        return store.tagSuggestionOptions.first { $0.name == normalized }
-    }
 }
 
 private struct EntryRow: View {
@@ -1014,21 +1002,6 @@ private struct EntryRow: View {
             .accessibilityLabel("Open Journal View")
 
             Button {
-                Task {
-                    do {
-                        _ = try await store.togglePin(entry)
-                    } catch {
-                        errorMessage = error.localizedDescription
-                    }
-                }
-            } label: {
-                Image(systemName: entry.pin ? "pin.fill" : "pin")
-                    .rotationEffect(.degrees(entry.pin ? 0 : 90))
-            }
-            .tint(.orange)
-            .accessibilityLabel(entry.pin ? "Unpin Log" : "Pin Log")
-
-            Button {
                 showingEdit = true
             } label: {
                 Image(systemName: "pencil")
@@ -1042,14 +1015,8 @@ private struct EntryRow: View {
                 Task { await store.loadEntries(tag: store.activeTagFilter) }
             }
         }
-        .background {
-            NavigationLink(
-                destination: JournalView(journal: entryJournal),
-                isActive: $showingJournal,
-            ) {
-                EmptyView()
-            }
-            .hidden()
+        .navigationDestination(isPresented: $showingJournal) {
+            JournalView(journal: entryJournal)
         }
         .confirmationDialog("Move this Log to Trash?", isPresented: $showingDeleteConfirmation, titleVisibility: .visible) {
             Button("Move to Trash", role: .destructive) {
@@ -1336,9 +1303,10 @@ private struct DetailTagInlineEditor: View {
     let entry: Entry
     let onUpdate: (Entry) -> Void
     @State private var newTag = ""
-    @State private var suggestions: [String] = []
+    @State private var suggestions: [TagSuggestion] = []
     @State private var isSaving = false
     @State private var errorMessage: String?
+    @FocusState private var isTagFocused: Bool
 
     init(entry: Entry, onUpdate: @escaping (Entry) -> Void) {
         self.entry = entry
@@ -1361,6 +1329,7 @@ private struct DetailTagInlineEditor: View {
         save(tags: tagNames + [name])
         newTag = ""
         suggestions = []
+        isTagFocused = false
     }
 
     private func removeTag(_ name: String) {
@@ -1416,6 +1385,7 @@ private struct DetailTagInlineEditor: View {
                 TextField("Add tag", text: $newTag)
                     .textInputAutocapitalization(.never)
                     .onSubmit { addTag() }
+                    .focused($isTagFocused)
                     .frame(minWidth: 110, maxWidth: 170)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 8)
@@ -1426,7 +1396,7 @@ private struct DetailTagInlineEditor: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(suggestions, id: \.self) { suggestion in
-                            Button(suggestion) { addTag(suggestion) }
+                            Button(suggestion.name) { addTag(suggestion.name) }
                                 .buttonStyle(.bordered)
                                 .controlSize(.small)
                         }
@@ -1434,17 +1404,17 @@ private struct DetailTagInlineEditor: View {
                 }
             }
         }
-        .task(id: currentQuery) {
-            guard !currentQuery.isEmpty else {
+        .task(id: "\(currentQuery)|\(isTagFocused)") {
+            guard isTagFocused else {
                 suggestions = []
                 return
             }
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled else { return }
             await store.loadTagSuggestions(for: currentQuery)
-            suggestions = store.tagSuggestions.filter { suggestion in
+            suggestions = store.tagSuggestionOptions.filter { suggestion in
                 !tagNames.contains { tagName in
-                    tagName.caseInsensitiveCompare(suggestion) == .orderedSame
+                    tagName.caseInsensitiveCompare(suggestion.name) == .orderedSame
                 }
             }
         }
@@ -1505,7 +1475,7 @@ private struct EditEntryView: View {
                 let updatedEntry = try await store.updateEntry(
                     entry,
                     text: frontMatter?.body ?? normalizedText,
-                    date: frontMatter?.hasDate ? (frontMatter?.date ?? Self.entryDateFormatter.string(from: Date())) : date,
+                    date: frontMatter?.hasDate == true ? (frontMatter?.date ?? Self.entryDateFormatter.string(from: Date())) : date,
                     tags: frontMatter?.tags?.joined(separator: ", ") ?? entry.tags.map(\.name).joined(separator: ", "),
                 )
                 onSave(updatedEntry)
@@ -1842,7 +1812,7 @@ private struct NewEntryView: View {
             let frontMatter = parseFrontMatterForSave(normalizedText)
             if await store.createEntry(
                 text: frontMatter?.body ?? normalizedText,
-                date: frontMatter?.hasDate ? (frontMatter?.date ?? Self.entryDateFormatter.string(from: Date())) : date,
+                date: frontMatter?.hasDate == true ? (frontMatter?.date ?? Self.entryDateFormatter.string(from: Date())) : date,
                 tags: frontMatter?.tags?.joined(separator: ", ") ?? "",
                 images: [],
                 location: location,

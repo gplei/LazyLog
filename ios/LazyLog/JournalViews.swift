@@ -20,48 +20,39 @@ struct JournalListView: View {
     var body: some View {
         Group {
             if store.isLoading && store.journals.isEmpty {
-                ProgressView("Loading Journal Presets")
+                ProgressView("Loading Journals")
             } else if store.journals.isEmpty {
                 ContentUnavailableView(
-                    "No Journal Presets",
-                    systemImage: "slider.horizontal.3",
-                    description: Text("Save the current filter as a Preset to see it here.")
+                    "No Journals",
+                    systemImage: "book",
+                    description: Text("Save the current filter as a Journal to see it here.")
                 )
             } else {
+                let pinnedJournals = store.journals.filter(\.pin)
+                let unpinnedJournals = store.journals.filter { !$0.pin }
                 ScrollView {
-                    HStack(alignment: .top, spacing: 14) {
-                        LazyVStack(spacing: 14) {
-                            ForEach(Array(stride(from: 0, to: store.journals.count, by: 2)), id: \.self) { index in
-                                NavigationLink {
-                                    JournalView(journal: store.journals[index])
-                                } label: {
-                                    JournalPresetCard(journal: store.journals[index])
-                                }
-                                .buttonStyle(.plain)
-                            }
+                    VStack(spacing: 0) {
+                        if !pinnedJournals.isEmpty {
+                            JournalPresetGrid(journals: pinnedJournals)
                         }
-                        LazyVStack(spacing: 14) {
-                            ForEach(Array(stride(from: 1, to: store.journals.count, by: 2)), id: \.self) { index in
-                                NavigationLink {
-                                    JournalView(journal: store.journals[index])
-                                } label: {
-                                    JournalPresetCard(journal: store.journals[index])
-                                }
-                                .buttonStyle(.plain)
-                            }
+                        if !pinnedJournals.isEmpty && !unpinnedJournals.isEmpty {
+                            Divider()
+                                .padding(.vertical, 4)
+                        }
+                        if !unpinnedJournals.isEmpty {
+                            JournalPresetGrid(journals: unpinnedJournals)
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .top)
                     .padding()
                 }
                 .refreshable { await store.load(using: entryStore) }
             }
         }
-        .navigationTitle("Journal Presets")
+        .navigationTitle("Journals")
         .overlay {
             if let error = store.errorMessage {
                 ContentUnavailableView(
-                    "Unable to Load Journal Presets",
+                    "Unable to Load Journals",
                     systemImage: "exclamationmark.triangle",
                     description: Text(error)
                 )
@@ -70,6 +61,28 @@ struct JournalListView: View {
         .task { await store.load(using: entryStore) }
     }
 
+}
+
+private struct JournalPresetGrid: View {
+    let journals: [SavedJournal]
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            ForEach(0..<2, id: \.self) { column in
+                LazyVStack(spacing: 14) {
+                    ForEach(Array(stride(from: column, to: journals.count, by: 2)), id: \.self) { index in
+                        NavigationLink {
+                            JournalView(journal: journals[index])
+                        } label: {
+                            JournalPresetCard(journal: journals[index])
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .top)
+    }
 }
 
 private struct JournalPresetCard: View {
@@ -99,8 +112,16 @@ private struct JournalPresetCard: View {
                     .background(Color.secondary.opacity(0.12))
             }
             VStack(alignment: .leading, spacing: 5) {
-                Text(journal.title)
-                    .font(.subheadline.weight(.semibold))
+                HStack(spacing: 6) {
+                    Text(journal.title)
+                        .font(.subheadline.weight(.semibold))
+                    if journal.pin {
+                        Image(systemName: "pin.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Pinned Journal")
+                    }
+                }
                 if !hasUsableJournalFilter(journal.filter) {
                     Text("No filter.")
                         .font(.subheadline)

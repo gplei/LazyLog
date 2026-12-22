@@ -1181,10 +1181,6 @@ final class EntryRepository {
         }
     }
 
-    func setTagPinned(id: Int, pin: Bool) async throws -> TagSuggestion {
-        try await client.setTagPinned(id: id, pin: pin)
-    }
-
     func localJournals() async -> [SavedJournal] {
         await journalStore.list()
     }

@@ -212,18 +212,6 @@ struct LazyLogAPI {
         return try JSONDecoder().decode(TagSuggestionsResponse.self, from: data).tags
     }
 
-    func setTagPinned(id: Int, pin: Bool) async throws -> TagSuggestion {
-        var request = URLRequest(url: baseURL.appendingPathComponent("tags/\(id)/pin"))
-        request.httpMethod = "PATCH"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["pin": pin])
-        request.timeoutInterval = Self.listRequestTimeout
-        let (data, response) = try await URLSession.shared.data(for: request)
-        try validate(response: response, data: data)
-        struct Response: Codable { let tag: TagSuggestion }
-        return try JSONDecoder().decode(Response.self, from: data).tag
-    }
-
     func createEntry(text: String, date: String, tags: String, clientUUID: String? = nil, images: [Data] = [], location: EntryLocation? = nil) async throws -> Entry {
         var request = URLRequest(url: baseURL.appendingPathComponent("entry"))
         request.httpMethod = "POST"

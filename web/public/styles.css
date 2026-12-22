@@ -5049,12 +5049,12 @@ button.chip {
 }
 
 .entry-card .entry-text.is-rich-preview {
-  display: -webkit-box;
+  display: block;
+  max-height: 3.75em;
   line-height: 1.25;
   overflow-wrap: anywhere;
   white-space: normal;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 @media (min-width: 641px) {
