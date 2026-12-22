@@ -35,6 +35,96 @@ private func normalizeImageHolders(_ text: String) -> String {
     return normalized
 }
 
+private struct ParsedFrontMatter {
+    let body: String
+    let date: String?
+    let hasDate: Bool
+    let tags: [String]?
+}
+
+private func parseFrontMatterScalar(_ value: String) -> String {
+    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard trimmed.count >= 2 else { return trimmed }
+    if (trimmed.first == "\"" && trimmed.last == "\"") || (trimmed.first == "'" && trimmed.last == "'") {
+        let quote = trimmed.first!
+        let inner = String(trimmed.dropFirst().dropLast())
+        return quote == "\"" ? inner.replacingOccurrences(of: "\\\"", with: "\"") : inner.replacingOccurrences(of: "''", with: "'")
+    }
+    return trimmed
+}
+
+private func isValidFrontMatterDate(_ value: String) -> Bool {
+    guard value.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil else { return false }
+    let formatter = DateFormatter()
+    formatter.calendar = Calendar(identifier: .gregorian)
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.dateFormat = "yyyy-MM-dd"
+    return formatter.date(from: value).map { formatter.string(from: $0) == value } ?? false
+}
+
+private func parseFrontMatterTags(_ value: String, lines: [String], index: Int) -> [String]? {
+    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    if trimmed.hasPrefix("[") && trimmed.hasSuffix("]") {
+        let contents = String(trimmed.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
+        if contents.isEmpty { return [] }
+        return contents.split(separator: ",", omittingEmptySubsequences: false).map { parseFrontMatterScalar(String($0)) }
+    }
+    if !trimmed.isEmpty { return [parseFrontMatterScalar(trimmed)] }
+
+    var tags: [String] = []
+    var nextIndex = index + 1
+    while nextIndex < lines.count {
+        let line = lines[nextIndex].trimmingCharacters(in: .whitespacesAndNewlines)
+        if line.isEmpty { nextIndex += 1; continue }
+        guard line.hasPrefix("-") else { break }
+        tags.append(parseFrontMatterScalar(String(line.dropFirst())))
+        nextIndex += 1
+    }
+    return tags
+}
+
+private func parseFrontMatterForSave(_ text: String) -> ParsedFrontMatter? {
+    let normalized = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+    guard normalized.hasPrefix("---\n") else { return nil }
+    let lines = normalized.components(separatedBy: "\n")
+    guard let closingIndex = lines.dropFirst().firstIndex(of: "---") else { return nil }
+
+    var date: String?
+    var hasDate = false
+    var tags: [String]?
+    var readingTagList = false
+    var index = 1
+    while index < closingIndex {
+        let line = lines[index]
+        let trimmedLine = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmedLine.isEmpty || trimmedLine.hasPrefix("#") {
+            index += 1
+            continue
+        }
+        if readingTagList && trimmedLine.hasPrefix("-") {
+            index += 1
+            continue
+        }
+        readingTagList = false
+        guard let separator = line.firstIndex(of: ":") else { return nil }
+        let key = String(line[..<separator]).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let value = String(line[line.index(after: separator)...])
+        if key == "date" {
+            let parsed = parseFrontMatterScalar(value)
+            date = isValidFrontMatterDate(parsed) ? parsed : nil
+            hasDate = true
+        } else if key == "tags" {
+            guard let parsed = parseFrontMatterTags(value, lines: lines, index: index) else { return nil }
+            tags = Array(Set(parsed.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })).sorted()
+            readingTagList = value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        index += 1
+    }
+
+    let bodyStart = lines.prefix(closingIndex + 1).joined(separator: "\n").count + 1
+    return ParsedFrontMatter(body: String(normalized.dropFirst(bodyStart)), date: date, hasDate: hasDate, tags: tags)
+}
+
 private struct MarkdownEntryText: View {
     let text: String
     var lineLimit: Int? = nil
@@ -1382,11 +1472,12 @@ private struct EditEntryView: View {
             isSaving = true
             do {
                 let normalizedText = normalizeImageHolders(text)
+                let frontMatter = parseFrontMatterForSave(normalizedText)
                 let updatedEntry = try await store.updateEntry(
                     entry,
-                    text: normalizedText,
-                    date: date,
-                    tags: entry.tags.map(\.name).joined(separator: ", "),
+                    text: frontMatter?.body ?? normalizedText,
+                    date: frontMatter?.hasDate ? (frontMatter?.date ?? Self.entryDateFormatter.string(from: Date())) : date,
+                    tags: frontMatter?.tags?.joined(separator: ", ") ?? entry.tags.map(\.name).joined(separator: ", "),
                 )
                 onSave(updatedEntry)
             } catch {
@@ -1719,7 +1810,14 @@ private struct NewEntryView: View {
             isSaving = true
             let location = await LocationCaptureService.shared.capture()
             let normalizedText = normalizeImageHolders(text)
-            if await store.createEntry(text: normalizedText, date: date, tags: "", images: [], location: location) {
+            let frontMatter = parseFrontMatterForSave(normalizedText)
+            if await store.createEntry(
+                text: frontMatter?.body ?? normalizedText,
+                date: frontMatter?.hasDate ? (frontMatter?.date ?? Self.entryDateFormatter.string(from: Date())) : date,
+                tags: frontMatter?.tags?.joined(separator: ", ") ?? "",
+                images: [],
+                location: location,
+            ) {
                 dismiss()
             }
             isSaving = false

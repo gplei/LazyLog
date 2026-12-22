@@ -5,7 +5,7 @@ import {
   renderRichTextPreviewHtml,
 } from './pages/apps/appCommon/richText.js';
 import { formatEntryDate, formatShortDate } from './pages/apps/appCommon/date.js';
-import { importLogZip } from './pages/apps/appCommon/zipImport.js';
+import { importLogZip, parseFrontMatterForSave } from './pages/apps/appCommon/zipImport.js';
 import { downloadEntriesAsZip } from './pages/apps/appCommon/zipExport.js';
 
 
@@ -3417,9 +3417,11 @@ async function submitInlineNewEntry(event) {
 
   elements.newEntrySave.disabled = true;
   try {
+    const frontMatter = parseFrontMatterForSave(rawText);
     const formData = new FormData();
-    formData.set('raw_text', rawText);
-    formData.set('entry_date', formatDate(new Date()));
+    formData.set('raw_text', frontMatter?.markdown ?? rawText);
+    formData.set('entry_date', frontMatter?.hasDate ? (frontMatter.date || formatDate(new Date())) : formatDate(new Date()));
+    if (frontMatter?.hasTags) formData.set('tags', frontMatter.tags.join(', '));
     setStatus('Saving new entry...');
     await requestJson('/api/entry', { method: 'POST', body: formData });
     closeInlineNewEntry();
@@ -3727,8 +3729,16 @@ async function submitEntry(event) {
     const isEdit = state.entryFormMode === 'edit';
     const formData = new FormData(form);
     const normalizedRawText = normalizeImageHolders(elements.entryText.value);
-    elements.entryText.value = normalizedRawText;
-    formData.set('raw_text', normalizedRawText);
+    const frontMatter = parseFrontMatterForSave(normalizedRawText);
+    const savedRawText = frontMatter && frontMatter.markdown !== normalizedRawText
+      ? frontMatter.markdown
+      : normalizedRawText;
+    elements.entryText.value = savedRawText;
+    formData.set('raw_text', savedRawText);
+    if (frontMatter && frontMatter.markdown !== normalizedRawText) {
+      if (frontMatter.hasDate) formData.set('entry_date', frontMatter.date || formatDate(new Date()));
+      if (frontMatter.hasTags) formData.set('tags', frontMatter.tags.join(', '));
+    }
     if (!isEdit) {
       syncSelectedMediaItems();
       formData.set('media_items', elements.entryMediaItems.value);

@@ -182,34 +182,59 @@ function isValidImportDate(value) {
   return parsed.toISOString().slice(0, 10) === value;
 }
 
-function parseOptionalFrontMatter(markdown) {
+function parseOptionalFrontMatter(markdown, { rejectInvalidDate = true } = {}) {
   const match = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
-  if (!match) return { markdown, date: null, tags: [] };
+  if (!match) return { markdown, date: null, tags: [], hasDate: false, hasTags: false };
 
   const frontMatter = match[1];
   const lines = frontMatter.split(/\r?\n/);
   let date = null;
+  let hasDate = false;
   const tags = [];
+  let hasTags = false;
+  let readingTagList = false;
   for (let index = 0; index < lines.length; index += 1) {
+    const trimmedLine = lines[index].trim();
+    if (!trimmedLine || trimmedLine.startsWith('#')) continue;
+    if (readingTagList && /^-\s*/.test(trimmedLine)) continue;
+    readingTagList = false;
+    if (!/^[-A-Za-z_][\w-]*\s*:/.test(trimmedLine)) {
+      throw new Error('Invalid YAML front matter.');
+    }
     const dateLine = lines[index].match(/^\s*date\s*:\s*(.*)$/i);
     if (dateLine) {
       const parsedDate = parseYamlScalar(dateLine[1]);
       if (!isValidImportDate(parsedDate)) {
-        throw new Error(`Invalid import date: ${parsedDate}. Use YYYY-MM-DD.`);
+        if (rejectInvalidDate) {
+          throw new Error(`Invalid import date: ${parsedDate}. Use YYYY-MM-DD.`);
+        }
+      } else {
+        date = parsedDate;
       }
-      date = parsedDate;
+      hasDate = true;
     }
     const tagLine = lines[index].match(/^\s*tags\s*:\s*(.*)$/i);
     if (!tagLine) continue;
+    hasTags = true;
+    readingTagList = !tagLine[1].trim();
     tags.push(...parseYamlTagList(tagLine[1], lines, index));
-    break;
   }
 
   return {
     markdown: markdown.slice(match[0].length),
     date,
     tags: [...new Set(tags.map((tag) => tag.trim()).filter(Boolean))],
+    hasDate,
+    hasTags,
   };
+}
+
+export function parseFrontMatterForSave(markdown) {
+  try {
+    return parseOptionalFrontMatter(markdown, { rejectInvalidDate: false });
+  } catch {
+    return null;
+  }
 }
 
 function resolveArchiveReference(value, markdownPath) {
