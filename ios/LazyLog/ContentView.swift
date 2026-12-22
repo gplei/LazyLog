@@ -9,6 +9,32 @@ private func formattedTags(_ value: String) -> String {
     return tags.isEmpty ? "" : tags.joined(separator: ", ") + ", "
 }
 
+private func normalizeImageHolders(_ text: String) -> String {
+    guard let regex = try? NSRegularExpression(
+        pattern: #"\[img(?:\s+\d*)?\]"#,
+        options: [.caseInsensitive],
+    ) else { return text }
+
+    let source = text as NSString
+    let matches = regex.matches(in: text, range: NSRange(location: 0, length: source.length))
+    guard !matches.isEmpty else { return text }
+
+    var normalized = ""
+    var lastLocation = 0
+    for (index, match) in matches.enumerated() {
+        let prefixLength = match.range.location - lastLocation
+        if prefixLength > 0 {
+            normalized += source.substring(with: NSRange(location: lastLocation, length: prefixLength))
+        }
+        normalized += "[img \(index + 1)]"
+        lastLocation = match.range.location + match.range.length
+    }
+    if lastLocation < source.length {
+        normalized += source.substring(from: lastLocation)
+    }
+    return normalized
+}
+
 private struct MarkdownEntryText: View {
     let text: String
     var lineLimit: Int? = nil
@@ -672,7 +698,7 @@ struct ContentView: View {
             .sheet(isPresented: $showingNewEntry) {
                 NewEntryView()
             }
-            .sheet(isPresented: $showingJournalList) {
+            .navigationDestination(isPresented: $showingJournalList) {
                 JournalListView()
             }
             .alert("LazyLog", isPresented: Binding(
@@ -810,8 +836,21 @@ private struct EntryRow: View {
     @EnvironmentObject private var store: EntryStore
     let entry: Entry
     @State private var showingEdit = false
+    @State private var showingJournal = false
     @State private var showingDeleteConfirmation = false
     @State private var errorMessage: String?
+
+    private var entryJournal: SavedJournal {
+        SavedJournal(
+            id: entry.id,
+            title: "Log \(entry.entryDate)",
+            date: entry.entryDate,
+            filter: ["id": String(entry.id)],
+            filterDescription: "Log \(entry.id)",
+            createdAt: entry.createdAt ?? "",
+            updatedAt: entry.updatedAtISO ?? "",
+        )
+    }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -841,12 +880,20 @@ private struct EntryRow: View {
         .padding(.vertical, 6)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button {
-                showingEdit = true
+                showingDeleteConfirmation = true
             } label: {
-                Image(systemName: "pencil")
+                Image(systemName: "trash")
             }
-            .tint(.blue)
-            .accessibilityLabel("Edit Log")
+            .tint(.red)
+            .accessibilityLabel("Delete Log")
+
+            Button {
+                showingJournal = true
+            } label: {
+                Image(systemName: "book")
+            }
+            .tint(.purple)
+            .accessibilityLabel("Open Journal View")
 
             Button {
                 Task {
@@ -863,18 +910,27 @@ private struct EntryRow: View {
             .accessibilityLabel(entry.pin ? "Unpin Log" : "Pin Log")
 
             Button {
-                showingDeleteConfirmation = true
+                showingEdit = true
             } label: {
-                Image(systemName: "trash")
+                Image(systemName: "pencil")
             }
-            .tint(.red)
-            .accessibilityLabel("Delete Log")
+            .tint(.blue)
+            .accessibilityLabel("Edit Log")
         }
         .sheet(isPresented: $showingEdit) {
             EditEntryView(entry: entry) { _ in
                 showingEdit = false
                 Task { await store.loadEntries(tag: store.activeTagFilter) }
             }
+        }
+        .background {
+            NavigationLink(
+                destination: JournalView(journal: entryJournal),
+                isActive: $showingJournal,
+            ) {
+                EmptyView()
+            }
+            .hidden()
         }
         .confirmationDialog("Move this Log to Trash?", isPresented: $showingDeleteConfirmation, titleVisibility: .visible) {
             Button("Move to Trash", role: .destructive) {
@@ -1325,9 +1381,10 @@ private struct EditEntryView: View {
         Task {
             isSaving = true
             do {
+                let normalizedText = normalizeImageHolders(text)
                 let updatedEntry = try await store.updateEntry(
                     entry,
-                    text: text,
+                    text: normalizedText,
                     date: date,
                     tags: entry.tags.map(\.name).joined(separator: ", "),
                 )
@@ -1661,7 +1718,8 @@ private struct NewEntryView: View {
         Task {
             isSaving = true
             let location = await LocationCaptureService.shared.capture()
-            if await store.createEntry(text: text, date: date, tags: "", images: [], location: location) {
+            let normalizedText = normalizeImageHolders(text)
+            if await store.createEntry(text: normalizedText, date: date, tags: "", images: [], location: location) {
                 dismiss()
             }
             isSaving = false

@@ -14,74 +14,60 @@ private func hasUsableJournalFilter(_ filter: [String: String]) -> Bool {
 }
 
 struct JournalListView: View {
-    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var entryStore: EntryStore
     @StateObject private var store = JournalListStore()
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if store.isLoading && store.journals.isEmpty {
-                    ProgressView("Loading Journal Presets")
-                } else if store.journals.isEmpty {
-                    ContentUnavailableView(
-                        "No Journal Presets",
-                        systemImage: "slider.horizontal.3",
-                        description: Text("Save the current filter as a Preset to see it here.")
-                    )
-                } else {
-                    ScrollView {
-                        HStack(alignment: .top, spacing: 14) {
-                            LazyVStack(spacing: 14) {
-                                ForEach(Array(stride(from: 0, to: store.journals.count, by: 2)), id: \.self) { index in
-                                    NavigationLink {
-                                        JournalView(journal: store.journals[index])
-                                    } label: {
-                                        JournalPresetCard(journal: store.journals[index])
-                                    }
-                                    .buttonStyle(.plain)
+        Group {
+            if store.isLoading && store.journals.isEmpty {
+                ProgressView("Loading Journal Presets")
+            } else if store.journals.isEmpty {
+                ContentUnavailableView(
+                    "No Journal Presets",
+                    systemImage: "slider.horizontal.3",
+                    description: Text("Save the current filter as a Preset to see it here.")
+                )
+            } else {
+                ScrollView {
+                    HStack(alignment: .top, spacing: 14) {
+                        LazyVStack(spacing: 14) {
+                            ForEach(Array(stride(from: 0, to: store.journals.count, by: 2)), id: \.self) { index in
+                                NavigationLink {
+                                    JournalView(journal: store.journals[index])
+                                } label: {
+                                    JournalPresetCard(journal: store.journals[index])
                                 }
-                            }
-                            LazyVStack(spacing: 14) {
-                                ForEach(Array(stride(from: 1, to: store.journals.count, by: 2)), id: \.self) { index in
-                                    NavigationLink {
-                                        JournalView(journal: store.journals[index])
-                                    } label: {
-                                        JournalPresetCard(journal: store.journals[index])
-                                    }
-                                    .buttonStyle(.plain)
-                                }
+                                .buttonStyle(.plain)
                             }
                         }
-                        .frame(maxWidth: .infinity, alignment: .top)
-                        .padding()
+                        LazyVStack(spacing: 14) {
+                            ForEach(Array(stride(from: 1, to: store.journals.count, by: 2)), id: \.self) { index in
+                                NavigationLink {
+                                    JournalView(journal: store.journals[index])
+                                } label: {
+                                    JournalPresetCard(journal: store.journals[index])
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
                     }
-                    .refreshable { await store.load(using: entryStore) }
+                    .frame(maxWidth: .infinity, alignment: .top)
+                    .padding()
                 }
+                .refreshable { await store.load(using: entryStore) }
             }
-            .navigationTitle("Journal Presets")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "chevron.left")
-                    }
-                    .accessibilityLabel("Back")
-                    .accessibilityHint("Return to Logs")
-                }
-            }
-            .overlay {
-                if let error = store.errorMessage {
-                    ContentUnavailableView(
-                        "Unable to Load Journal Presets",
-                        systemImage: "exclamationmark.triangle",
-                        description: Text(error)
-                    )
-                }
-            }
-            .task { await store.load(using: entryStore) }
         }
+        .navigationTitle("Journal Presets")
+        .overlay {
+            if let error = store.errorMessage {
+                ContentUnavailableView(
+                    "Unable to Load Journal Presets",
+                    systemImage: "exclamationmark.triangle",
+                    description: Text(error)
+                )
+            }
+        }
+        .task { await store.load(using: entryStore) }
     }
 
 }
@@ -267,9 +253,10 @@ struct JournalView: View {
                     if isPreparingShare {
                         ProgressView()
                     } else {
-                        Label("Print", systemImage: "printer")
+                        Label("Share PDF", systemImage: "square.and.arrow.up")
                     }
                 }
+                .accessibilityLabel("Share Journal as PDF")
                 .disabled(isPreparingShare || store.entries.isEmpty)
             }
         }
@@ -674,20 +661,22 @@ private enum JournalPDFExporter {
 
     private static func loadImages(from entries: [Entry]) async throws -> [Int: Data] {
         let photos = entries.flatMap(\.photos)
-        return try await withThrowingTaskGroup(of: (Int, Data).self) { group in
+        return await withTaskGroup(of: (Int, Data)?.self) { group in
             for photo in photos {
                 guard let url = LazyLogAPI.imageURL(path: photo.filePath) else { continue }
                 group.addTask {
-                    let (data, response) = try await URLSession.shared.data(from: url)
-                    guard let response = response as? HTTPURLResponse,
-                          (200..<300).contains(response.statusCode) else {
-                        throw LazyLogError.invalidResponse
+                    guard let (data, response) = try? await URLSession.shared.data(from: url) else {
+                        return nil
                     }
+                    if let httpResponse = response as? HTTPURLResponse,
+                       !(200..<300).contains(httpResponse.statusCode) { return nil }
                     return (photo.id, data)
                 }
             }
             var result: [Int: Data] = [:]
-            for try await (id, data) in group { result[id] = data }
+            for await item in group {
+                if let (id, data) = item { result[id] = data }
+            }
             return result
         }
     }

@@ -687,9 +687,9 @@ function renderEntryCard(entry) {
       <div class="entry-body">
         <div class="entry-date-row">
           <button class="entry-date entry-date-link" type="button" data-entry-date="${escapeHtml(String(entry.entry_date ?? ''))}" aria-label="Select ${escapeHtml(formattedDate)} for date range">${escapeHtml(formattedDate)}</button>
+          ${editAction}
           ${pinAction}
           ${journalAction}
-          ${editAction}
           <button class="entry-trash-action" type="button" data-entry-trash-action="${trashAction}" data-entry-id="${entryId}" aria-label="${trashActionLabel}" title="${trashActionLabel}">${state.trashMode ? '↩' : '×'}</button>
           ${permanentDeleteAction}
         </div>
