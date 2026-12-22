@@ -16,6 +16,7 @@ let activeFilters = null;
 let activeTagNames = [];
 let showLocation = false;
 let renderedEntries = [];
+
 const pageSize = 100;
 const detailBatchSize = 8;
 const printImageBatchSize = 12;

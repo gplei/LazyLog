@@ -1833,7 +1833,7 @@ body.is-resizing-table-column {
 }
 
 .journal-heading {
-  display: flex;
+  display: grid;
   width: min(1080px, 100%);
   max-width: none;
   align-items: stretch;
@@ -1844,6 +1844,13 @@ body.is-resizing-table-column {
   border-radius: 20px;
   background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
   box-shadow: 0 10px 28px rgb(15 23 42 / 7%);
+}
+
+.journal-heading-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 }
 
 .journal-heading-copy {
@@ -2164,6 +2171,20 @@ body.is-resizing-table-column {
   color: #dc2626;
 }
 
+.saved-journal-pin-icon {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.saved-journal-pin-icon.is-horizontal {
+  transform: rotate(90deg);
+}
+
 .saved-journals-empty {
   color: #6b7280;
   padding: 28px !important;
@@ -2233,6 +2254,7 @@ body.is-resizing-table-column {
 }
 
 .saved-journal-divider {
+  grid-column: 1 / -1;
   width: 100%;
   margin: 0;
   border: 0;
@@ -4209,7 +4231,7 @@ h1 {
 .tag-search {
   min-height: 40px;
   border-radius: 999px;
-  padding: 8px 68px 8px 16px;
+  padding: 8px 54px 8px 16px;
   font-size: 14px;
 }
 
@@ -4217,12 +4239,12 @@ h1 {
   position: absolute;
   z-index: 2;
   top: 50%;
-  right: 10px;
-  width: 24px;
-  height: 24px;
-  padding: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  padding: 2px;
   border: 0;
-  border-radius: 50%;
+  border-radius: 0;
   background: transparent;
   color: #9ca3af;
   transform: translateY(-50%);
@@ -4234,8 +4256,8 @@ h1 {
 }
 
 .tag-delete-icon {
-  right: 38px;
-  font-size: 19px;
+  right: 28px;
+  font-size: 18px;
   line-height: 16px;
 }
 
@@ -4248,6 +4270,45 @@ h1 {
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 1.8;
+}
+
+.tag-edit-pinned {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #374151;
+}
+
+.tag-edit-pin-icon {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.tag-edit-pin-icon.is-horizontal {
+  transform: rotate(90deg);
+}
+
+.tag-edit-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.tag-edit-name-field {
+  display: grid;
+  grid-template-columns: auto minmax(160px, 1fr);
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+}
+
+.tag-edit-name-field input {
+  min-width: 0;
 }
 
 .pin-filter-button {
@@ -4591,14 +4652,18 @@ h1 {
   stroke-width: 1.8;
 }
 
+.entry-pin-icon.is-horizontal {
+  transform: rotate(90deg);
+  transform-origin: center;
+}
+
 .entry-card:hover .entry-pin-action,
 .entry-pin-action:focus-visible {
   opacity: 1;
 }
 
 .entry-pin-action:hover,
-.entry-pin-action:focus-visible,
-.entry-pin-action.is-pinned {
+.entry-pin-action:focus-visible {
   background: rgb(96 125 164 / 14%);
   color: #607da4;
   outline: none;
@@ -5712,31 +5777,11 @@ button.chip {
   font-size: 13px;
 }
 
-.save-favorites-option {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 12px;
-  color: #374151;
-  font-size: 14px;
-}
-
-.save-favorites-option[hidden] {
-  display: none;
-}
-
-.save-favorites-option input {
-  width: auto;
-  margin: 0;
-  accent-color: #2563eb;
-}
-
 .image-upload-status.error {
   color: #dc2626;
 }
 
-.night-time .image-upload-status,
-.night-time .save-favorites-option {
+.night-time .image-upload-status {
   color: #cbd5e1;
 }
 
@@ -5775,51 +5820,47 @@ button.chip {
   cursor: pointer;
 }
 
-.favorite-photo-remove {
+.favorite-photo-pin {
   position: absolute;
+  z-index: 2;
   top: 8px;
   right: 8px;
-  display: grid;
-  width: 26px;
-  height: 26px;
-  min-height: 26px;
-  place-items: center;
-  border: 1px solid rgb(255 255 255 / 55%);
-  border-radius: 50%;
-  background: rgb(17 24 39 / 58%);
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
   color: #ffffff;
   padding: 0;
   opacity: 0;
   pointer-events: none;
   box-shadow: none;
-  transition: opacity 120ms ease, background-color 120ms ease;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 80%);
+  transition: opacity 120ms ease, transform 120ms ease, color 120ms ease;
 }
 
-.favorite-photo-item:hover .favorite-photo-remove,
-.favorite-photo-item:focus-within .favorite-photo-remove {
+.favorite-photo-item:hover .favorite-photo-pin,
+.favorite-photo-item:focus-within .favorite-photo-pin {
   opacity: 1;
   pointer-events: auto;
 }
 
-.favorite-photo-remove:hover {
-  border-color: rgb(255 255 255 / 75%);
-  background: rgb(127 29 29 / 88%);
-  box-shadow: none;
+.favorite-photo-pin:hover {
+  background: transparent;
+  color: #facc15;
+  transform: scale(1.08);
 }
 
-.favorite-photo-remove svg {
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.4;
+.favorite-photo-pin .entry-pin-icon {
+  width: 20px;
+  height: 20px;
 }
 
 @media (hover: none) {
-  .favorite-photo-remove {
-    opacity: 0.78;
+  .favorite-photo-pin {
+    opacity: 1;
     pointer-events: auto;
   }
 }
@@ -5830,13 +5871,6 @@ button.chip {
   aspect-ratio: 1;
   border-radius: 7px;
   object-fit: cover;
-}
-
-.favorite-photo-option span {
-  overflow: hidden;
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .favorite-photo-option.selected,
@@ -6211,6 +6245,51 @@ button.chip {
   opacity: 0;
   transform: scale(0.92);
   transition: opacity 140ms ease, transform 140ms ease, background-color 140ms ease;
+}
+
+.detail-photo-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.detail-photo-pin-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: rgb(255 255 255 / 85%);
+  padding: 0;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 75%);
+  box-shadow: none;
+  opacity: 0;
+  transform: scale(0.92);
+  transition: opacity 140ms ease, transform 140ms ease, color 140ms ease;
+}
+
+.detail-photo-pin-action .entry-pin-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.detail-photo-card:hover .detail-photo-pin-action,
+.detail-photo-card:focus-within .detail-photo-pin-action,
+.detail-photo-pin-action:focus-visible {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.detail-photo-pin-action:hover {
+  background: transparent;
+  color: #facc15;
+}
+
+@media (hover: none) {
+  .detail-photo-pin-action {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 .detail-photo-card:hover .detail-photo-delete,

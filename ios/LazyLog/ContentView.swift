@@ -697,6 +697,7 @@ struct ContentView: View {
     @State private var showingJournalList = false
     @State private var tagSearchText = ""
     @State private var selectedEntryID: Int?
+    @FocusState private var isTagSearchFocused: Bool
 
     var body: some View {
         NavigationStack {
@@ -751,6 +752,11 @@ struct ContentView: View {
                 if value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                    store.activeTagFilter != nil {
                     Task { await store.loadEntries() }
+                }
+            }
+            .onChange(of: isTagSearchFocused) { _, focused in
+                if focused {
+                    Task { await store.loadTagSuggestions(for: tagSearchText) }
                 }
             }
             .toolbar {
@@ -827,6 +833,7 @@ struct ContentView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .submitLabel(.search)
+                        .focused($isTagSearchFocused)
                         .onSubmit { applyTagFilter(tagSearchText) }
                     if !tagSearchText.isEmpty {
                         Button {
@@ -843,6 +850,16 @@ struct ContentView: View {
                         Image(systemName: "magnifyingglass")
                     }
                     .accessibilityLabel("Search by tags")
+                    if let selectedTagSuggestion {
+                        Button {
+                            Task { await store.toggleTagPinned(selectedTagSuggestion, query: tagSearchText) }
+                        } label: {
+                            Image(systemName: selectedTagSuggestion.pin ? "pin.fill" : "pin")
+                                .rotationEffect(.degrees(selectedTagSuggestion.pin ? 0 : 90))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(selectedTagSuggestion.pin ? "Unpin tag" : "Pin tag")
+                    }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
@@ -861,22 +878,26 @@ struct ContentView: View {
                 .accessibilityValue(store.pinFilter ? "On" : "Off")
             }
 
-            if !tagSearchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-               store.activeTagFilter != tagSearchText.trimmingCharacters(in: .whitespacesAndNewlines),
-               !store.tagSuggestions.isEmpty {
+            if isTagSearchFocused,
+               (tagSearchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || store.activeTagFilter != tagSearchText.trimmingCharacters(in: .whitespacesAndNewlines)),
+               !store.tagSuggestionOptions.isEmpty {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(store.tagSuggestions, id: \.self) { tag in
-                            Button {
-                                applyTagSuggestion(tag)
-                            } label: {
-                                Label(tag, systemImage: "tag")
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 8)
-                                    .contentShape(Rectangle())
+                        ForEach(store.tagSuggestionOptions, id: \.id) { suggestion in
+                            HStack(spacing: 8) {
+                                Button {
+                                    applyTagSuggestion(suggestion.name)
+                                } label: {
+                                    Label(suggestion.name, systemImage: "tag")
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+
                             }
-                            .buttonStyle(.plain)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
                         }
                     }
                 }
@@ -920,6 +941,12 @@ struct ContentView: View {
         }
         return tags.joined(separator: ", ")
     }
+
+    private var selectedTagSuggestion: TagSuggestion? {
+        let normalized = normalizedTagSearch(tagSearchText)
+        guard !normalized.contains(","), normalized == store.activeTagFilter else { return nil }
+        return store.tagSuggestionOptions.first { $0.name == normalized }
+    }
 }
 
 private struct EntryRow: View {
@@ -935,6 +962,7 @@ private struct EntryRow: View {
             id: entry.id,
             title: "Log \(entry.entryDate)",
             date: entry.entryDate,
+            pin: false,
             filter: ["id": String(entry.id)],
             filterDescription: "Log \(entry.id)",
             createdAt: entry.createdAt ?? "",
@@ -994,7 +1022,8 @@ private struct EntryRow: View {
                     }
                 }
             } label: {
-                Image(systemName: entry.pin ? "pin.slash" : "pin")
+                Image(systemName: entry.pin ? "pin.fill" : "pin")
+                    .rotationEffect(.degrees(entry.pin ? 0 : 90))
             }
             .tint(.orange)
             .accessibilityLabel(entry.pin ? "Unpin Log" : "Pin Log")

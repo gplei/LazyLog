@@ -50,6 +50,7 @@ const state = {
   tagFilter: '',
   tagFilterIDs: [],
   tagFilterEntryCount: null,
+  tagFilterPinned: false,
   descriptionFilter: '',
   trashMode: false,
   pinFilter: false,
@@ -120,8 +121,6 @@ const elements = {
   imageCancel: document.querySelector('#image-cancel'),
   imagePick: document.querySelector('#image-pick'),
   imageUpload: document.querySelector('#image-upload'),
-  saveFavoritesOption: document.querySelector('#save-favorites-option'),
-  saveUploadedImagesToFavorites: document.querySelector('#save-uploaded-images-to-favorites'),
   imageUploadStatus: document.querySelector('#image-upload-status'),
   imageAdd: document.querySelector('#image-add'),
   favoritePhotoPicker: document.querySelector('#favorite-photo-picker'),
@@ -186,6 +185,13 @@ const elements = {
   tagSuggestions: document.querySelector('#tag-suggestions'),
   renameTag: document.querySelector('#rename-tag'),
   deleteTag: document.querySelector('#delete-tag'),
+  tagEditBackdrop: document.querySelector('#tag-edit-backdrop'),
+  closeTagEdit: document.querySelector('#close-tag-edit'),
+  tagEditSave: document.querySelector('#tag-edit-save'),
+  tagEditForm: document.querySelector('#tag-edit-form'),
+  tagEditName: document.querySelector('#tag-edit-name'),
+  tagEditPinned: document.querySelector('#tag-edit-pinned'),
+  tagEditPinIcon: document.querySelector('#tag-edit-pin-icon'),
   togglePinFilter: document.querySelector('#toggle-pin-filter'),
   toggleUntaggedFilter: document.querySelector('#toggle-untagged-filter'),
   toggleTrash: document.querySelector('#toggle-trash'),
@@ -642,8 +648,8 @@ function toggleAccountGroups() {
   }).catch((error) => setStatus(error.message, true));
 }
 
-function pinIconMarkup() {
-  return '<svg class="entry-pin-icon" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M9 3h6l1 7 3 3v1H5v-1l3-3 1-7Z" /><path d="M12 14v7" /></svg>';
+function pinIconMarkup(pinned = false) {
+  return `<svg class="entry-pin-icon${pinned ? '' : ' is-horizontal'}" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M9 3h6l1 7 3 3v1H5v-1l3-3 1-7Z" /><path d="M12 14v7" /></svg>`;
 }
 
 function journalIconMarkup() {
@@ -662,7 +668,7 @@ function renderEntryCard(entry) {
   const pinActionLabel = entry.pin ? 'Unpin entry' : 'Pin entry';
   const pinAction = state.trashMode
     ? ''
-    : `<button class="entry-pin-action${entry.pin ? ' is-pinned' : ''}" type="button" data-entry-pin-action="${entryId}" aria-label="${pinActionLabel}" title="${pinActionLabel}">${pinIconMarkup()}</button>`;
+    : `<button class="entry-pin-action${entry.pin ? ' is-pinned' : ''}" type="button" data-entry-pin-action="${entryId}" aria-label="${pinActionLabel}" title="${pinActionLabel}">${pinIconMarkup(entry.pin)}</button>`;
   const journalAction = state.trashMode
     ? ''
     : `<button class="entry-journal-action" type="button" data-entry-journal-action="${entryId}" aria-label="Preview Log in Journal" title="Preview Log in Journal">${journalIconMarkup()}</button>`;
@@ -827,10 +833,6 @@ function toggleAllVisibleEntries() {
 async function renderBulkTagSuggestions() {
   const query = elements.bulkTagInput.value.trim();
   const requestId = ++state.bulkTagSuggestionRequestId;
-  if (!query) {
-    elements.bulkTagSuggestions.innerHTML = '';
-    return;
-  }
 
   let suggestions;
   try {
@@ -843,7 +845,7 @@ async function renderBulkTagSuggestions() {
     return;
   }
   if (requestId !== state.bulkTagSuggestionRequestId || elements.bulkTagInput.value.trim() !== query) return;
-  const suggestionNames = [...new Set([...suggestions, query])];
+  const suggestionNames = [...new Set([...suggestions.map((suggestion) => suggestion.name), query].filter(Boolean))];
   elements.bulkTagSuggestions.innerHTML = suggestionNames
     .map((tag) => `<button class="bulk-tag-suggestion" type="button" data-bulk-tag="${escapeHtml(tag)}">${escapeHtml(tag)}</button>`)
     .join('');
@@ -942,7 +944,7 @@ async function toggleEntryPinFromList(entryId) {
 
     if (pinAction && typeof updatedEntry.pin === 'boolean') {
       const label = updatedEntry.pin ? 'Unpin entry' : 'Pin entry';
-      pinAction.innerHTML = pinIconMarkup();
+      pinAction.innerHTML = pinIconMarkup(updatedEntry.pin);
       pinAction.classList.toggle('is-pinned', updatedEntry.pin);
       pinAction.setAttribute('aria-label', label);
       pinAction.setAttribute('title', label);
@@ -1541,7 +1543,7 @@ function renderEntryDetail(entry) {
         <section class="detail-photo-order-section">
           <div class="detail-photo-order-title">Images — drag to reorder</div>
           <div class="detail-photo-order-grid detail-photo-order-grid-detail">
-            ${renderDetailPhotoCards(entry.photos, { interactive: true, showNumbers: true, draggable: true, showDelete: true })}
+            ${renderDetailPhotoCards(entry.photos, { interactive: true, showNumbers: true, draggable: true, showDelete: true, showPin: true })}
           </div>
         </section>
       ` : ''}
@@ -1559,6 +1561,9 @@ function renderDetailTagEditor(entry) {
   return `
     <div class="detail-tag-editor">
       <div class="detail-tag-line">
+        <div class="detail-add-tag-row">
+          <input id="detail-tag-input" type="text" placeholder="Add tag" autocomplete="off">
+        </div>
         <div class="detail-attached-tags">
           ${tags.map((tag) => `
             <span class="tag detail-attached-tag">
@@ -1566,9 +1571,6 @@ function renderDetailTagEditor(entry) {
               <button type="button" data-remove-detail-tag="${escapeHtml(tag.name)}" aria-label="Remove tag ${escapeHtml(tag.name)}">×</button>
             </span>
           `).join('') || '<span class="muted">No tags</span>'}
-        </div>
-        <div class="detail-add-tag-row">
-          <input id="detail-tag-input" type="text" placeholder="Add tag" autocomplete="off">
         </div>
       </div>
       <div id="detail-tag-suggestions" class="chip-row detail-tag-suggestions" aria-live="polite"></div>
@@ -1612,20 +1614,15 @@ async function renderDetailTagSuggestions(input) {
   const query = input.value.trim();
   const requestId = ++state.tagSuggestionRequestId;
 
-  if (!query) {
-    container.innerHTML = '';
-    return;
-  }
-
   const suggestions = await fetchTagSuggestions(query);
   if (requestId !== state.tagSuggestionRequestId || input.value.trim() !== query) return;
 
   const attached = new Set(detailTagNames().map((name) => name.toLowerCase()));
   container.innerHTML = suggestions
-    .filter((suggestion) => !attached.has(suggestion.toLowerCase()))
+    .filter((suggestion) => !attached.has(suggestion.name.toLowerCase()))
     .map((suggestion) => `
-      <button class="chip" type="button" data-detail-tag-suggestion="${escapeHtml(suggestion)}">
-        ${escapeHtml(suggestion)}
+      <button class="chip" type="button" data-detail-tag-suggestion="${escapeHtml(suggestion.name)}">
+        ${escapeHtml(suggestion.name)}
       </button>
     `)
     .join('');
@@ -1738,10 +1735,8 @@ function stepGallery(delta) {
 }
 
 async function fetchTagSuggestions(query, { throwOnError = false } = {}) {
-  if (!query) return [];
-
   try {
-    const data = await requestJson(`/api/tags?search=${encodeURIComponent(query)}`);
+    const data = await requestJson(`/api/tags?include_ids=1&search=${encodeURIComponent(query)}`);
     return data.tags || [];
   } catch (error) {
     if (throwOnError) throw error;
@@ -1750,8 +1745,6 @@ async function fetchTagSuggestions(query, { throwOnError = false } = {}) {
 }
 
 async function fetchFilterTagSuggestions(query) {
-  if (!query) return [];
-
   try {
     const data = await requestJson(`/api/tags?include_ids=1&search=${encodeURIComponent(query)}`);
     return data.tags || [];
@@ -1780,16 +1773,11 @@ async function renderInlineTagSuggestions(input, container, appendComma = false)
   const query = currentTagQuery(input.value);
   const requestId = ++state.tagSuggestionRequestId;
 
-  if (!query) {
-    container.innerHTML = '';
-    return;
-  }
-
   const suggestions = await fetchTagSuggestions(query);
   if (requestId !== state.tagSuggestionRequestId || currentTagQuery(input.value) !== query) return;
 
   container.innerHTML = suggestions
-    .map((suggestion) => `<button class="chip" type="button" data-suggestion="${escapeHtml(suggestion)}">${escapeHtml(suggestion)}</button>`)
+    .map((suggestion) => `<button class="chip" type="button" data-suggestion="${escapeHtml(suggestion.name)}">${escapeHtml(suggestion.name)}</button>`)
     .join('');
 
   container.querySelectorAll('[data-suggestion]').forEach((button) => {
@@ -1815,13 +1803,14 @@ async function renderFilterSuggestions() {
 
   elements.tagSuggestions.hidden = false;
   elements.tagSuggestions.innerHTML = suggestions
-    .map((suggestion) => `<button class="suggestion" type="button" data-suggestion="${escapeHtml(suggestion.name)}" data-tag-id="${suggestion.id}" data-entry-count="${suggestion.entry_count}">${escapeHtml(suggestion.name)}</button>`)
+    .map((suggestion) => `<button class="suggestion" type="button" data-suggestion="${escapeHtml(suggestion.name)}" data-tag-id="${suggestion.id}" data-entry-count="${suggestion.entry_count}" data-pin="${suggestion.pin ? '1' : '0'}">${escapeHtml(suggestion.name)}</button>`)
     .join('');
 }
 
 async function resolveTagIDs(names) {
   const resolved = [];
   let entryCount = null;
+  let pinned = false;
   for (const name of names) {
     try {
       const data = await requestJson(`/api/tags?include_ids=1&search=${encodeURIComponent(name)}`);
@@ -1829,12 +1818,13 @@ async function resolveTagIDs(names) {
       if (match) {
         resolved.push(Number(match.id));
         entryCount = Number(match.entry_count);
+        pinned = match.pin === true;
       }
     } catch {
-      return { ids: [], entryCount: null };
+      return { ids: [], entryCount: null, pinned: false };
     }
   }
-  return { ids: resolved, entryCount };
+  return { ids: resolved, entryCount, pinned };
 }
 
 async function applyTypedTagOrDescription(value) {
@@ -1848,7 +1838,7 @@ async function applyTypedTagOrDescription(value) {
     const data = await requestJson(`/api/tags?include_ids=1&search=${encodeURIComponent(text)}`);
     const match = (data.tags || []).find((option) => option.name.toLowerCase() === text.toLowerCase());
     if (match) {
-      applyTagFilter(match.name, [Number(match.id)], Number(match.entry_count));
+      applyTagFilter(match.name, [Number(match.id)], Number(match.entry_count), match.pin);
       return;
     }
   } catch {
@@ -1858,10 +1848,11 @@ async function applyTypedTagOrDescription(value) {
   applyDescriptionFilter(text);
 }
 
-function applyTagFilter(tag, tagIDs = [], entryCount = null) {
+function applyTagFilter(tag, tagIDs = [], entryCount = null, pinned = false) {
   state.tagFilter = tag.trim();
   state.tagFilterIDs = [...tagIDs];
   state.tagFilterEntryCount = entryCount;
+  state.tagFilterPinned = pinned === true;
   state.descriptionFilter = '';
   elements.tagFilter.value = state.tagFilter;
   elements.tagSuggestions.hidden = true;
@@ -1877,6 +1868,7 @@ function applyTagFilter(tag, tagIDs = [], entryCount = null) {
       if (state.tagFilter !== filterText || resolvedIDs.ids.length !== names.length) return;
       state.tagFilterIDs = resolvedIDs.ids;
       state.tagFilterEntryCount = names.length === 1 ? resolvedIDs.entryCount : null;
+      state.tagFilterPinned = names.length === 1 ? resolvedIDs.pinned : false;
       syncRenameTagButton();
       refreshEntries();
     });
@@ -1900,29 +1892,52 @@ function syncRenameTagButton() {
   elements.deleteTag.title = canDelete ? `Delete unused tag “${state.tagFilter}”` : 'Delete unused tag';
 }
 
-async function renameSelectedTag() {
+function openTagEditDialog() {
   const oldName = state.tagFilter.trim();
-  if (!oldName || state.descriptionFilter) return;
+  if (!oldName || state.descriptionFilter || state.tagFilterIDs.length !== 1) return;
+  elements.tagEditName.value = oldName;
+  elements.tagEditPinned.checked = state.tagFilterPinned;
+  elements.tagEditPinIcon.classList.toggle('is-horizontal', !elements.tagEditPinned.checked);
+  openDialog(elements.tagEditBackdrop);
+  elements.tagEditName.focus();
+  elements.tagEditName.select();
+}
 
-  const newName = window.prompt(`Rename tag “${oldName}” to:`, oldName)?.trim();
-  if (!newName || newName === oldName) return;
+async function saveTagEdit(event) {
+  event.preventDefault();
+  const oldName = state.tagFilter.trim();
+  const newName = elements.tagEditName.value.trim();
+  if (!oldName || !newName || state.tagFilterIDs.length !== 1) return;
+
+  const tagID = state.tagFilterIDs[0];
 
   try {
-    elements.renameTag.disabled = true;
-    setStatus('Renaming tag...');
-    await requestJson('/api/tags/rename', {
+    elements.tagEditSave.disabled = true;
+    setStatus('Saving tag...');
+    if (newName !== oldName) {
+      await requestJson('/api/tags/rename', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ old_name: oldName, new_name: newName }),
+      });
+    }
+    await requestJson(`/api/tags/${encodeURIComponent(tagID)}/pin`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ old_name: oldName, new_name: newName }),
+      body: JSON.stringify({ pin: elements.tagEditPinned.checked }),
     });
+    closeDialog(elements.tagEditBackdrop);
     state.tagFilter = newName;
+    state.tagFilterPinned = elements.tagEditPinned.checked;
     elements.tagFilter.value = newName;
     syncRenameTagButton();
     await refreshEntries();
-    setStatus('Tag renamed');
+    setStatus('Tag saved');
   } catch (error) {
     syncRenameTagButton();
     setStatus(error instanceof Error ? error.message : String(error), true);
+  } finally {
+    elements.tagEditSave.disabled = false;
   }
 }
 
@@ -1939,6 +1954,7 @@ async function deleteSelectedTag() {
     state.tagFilter = '';
     state.tagFilterIDs = [];
     state.tagFilterEntryCount = null;
+    state.tagFilterPinned = false;
     elements.tagFilter.value = '';
     syncRenameTagButton();
     await refreshEntries();
@@ -1989,6 +2005,7 @@ function applyDescriptionFilter(description) {
   state.tagFilter = '';
   state.tagFilterIDs = [];
   state.tagFilterEntryCount = null;
+  state.tagFilterPinned = false;
   elements.tagFilter.value = state.descriptionFilter;
   elements.tagSuggestions.hidden = true;
   elements.tagSuggestions.innerHTML = '';
@@ -1999,6 +2016,7 @@ function clearAllFilters() {
   state.tagFilter = '';
   state.tagFilterIDs = [];
   state.tagFilterEntryCount = null;
+  state.tagFilterPinned = false;
   state.descriptionFilter = '';
   state.pinFilter = false;
   state.untaggedFilter = false;
@@ -3063,10 +3081,7 @@ function renderPhotoSelectionQueue() {
   if (!selection) return;
 
   const hasSelection = items.length > 0;
-  const hasUploads = items.some((item) => item.kind === 'pending' || item.kind === 'upload');
   elements.imageAdd.hidden = !hasSelection;
-  elements.saveFavoritesOption.hidden = !hasUploads;
-  if (!hasUploads) elements.saveUploadedImagesToFavorites.checked = false;
   elements.imageAdd.disabled = !hasSelection || state.detailImagesSubmitting;
   if (items.length === 0) {
     selection.innerHTML = '';
@@ -3209,7 +3224,7 @@ async function loadUploadCatalog(forceRefresh = false) {
   );
 }
 
-function renderDetailPhotoCards(photos, { interactive = true, showNumbers = false, draggable = interactive, showDelete = interactive } = {}) {
+function renderDetailPhotoCards(photos, { interactive = true, showNumbers = false, draggable = interactive, showDelete = interactive, showPin = !interactive } = {}) {
   if (!photos || photos.length === 0) return '';
 
   return photos
@@ -3220,6 +3235,9 @@ function renderDetailPhotoCards(photos, { interactive = true, showNumbers = fals
       const imageDragAttribute = draggable ? '' : ' draggable="false"';
       const deleteButton = showDelete
         ? `<button class="detail-photo-delete" type="button" data-delete-photo-id="${photo.id}" aria-label="Delete photo" ${isDeleting ? 'disabled' : ''}>&times;</button>`
+        : '';
+      const pinButton = showPin
+        ? `<button class="detail-photo-pin-action" type="button" data-detail-photo-pin="${photo.id}" aria-label="${photo.pin ? 'Unpin photo' : 'Pin photo'}" title="${photo.pin ? 'Unpin photo' : 'Pin photo'}">${pinIconMarkup(photo.pin)}</button>`
         : '';
       const orderNumber = showNumbers
         ? `<span class="entry-photo-order-number" aria-label="Image ${index + 1}">${index + 1}</span>`
@@ -3235,13 +3253,31 @@ function renderDetailPhotoCards(photos, { interactive = true, showNumbers = fals
         : '';
       return `
         <article class="detail-photo-card${index === 0 ? ' is-cover' : ''}${interactive ? '' : ' entry-edit-photo-card'}"${draggable ? ' draggable="true"' : ''} data-media-id="${photo.id}">
-          <div class="detail-photo-card-topline">${orderNumber}${deleteButton}</div>
+          <div class="detail-photo-card-topline">${orderNumber}<span class="detail-photo-card-actions">${pinButton}${deleteButton}</span></div>
           <img class="detail-photo-image" ${imageAttributes} alt="" data-photo-index="${index}"${imageDragAttribute} loading="lazy" decoding="async">
           ${deleteConfirmation}
         </article>
       `;
     })
     .join('');
+}
+
+async function toggleDetailPhotoPin(mediaId, button) {
+  if (!state.currentEntry) return;
+  button.disabled = true;
+  try {
+    const result = await requestJson(`/api/entries/${state.currentEntry.id}/media/${mediaId}/pin`, { method: 'PATCH' });
+    const photo = state.currentEntry.photos?.find((item) => item.id === mediaId);
+    if (photo) photo.pin = result.pin === true;
+    button.innerHTML = pinIconMarkup(result.pin === true);
+    const label = result.pin === true ? 'Unpin photo' : 'Pin photo';
+    button.setAttribute('aria-label', label);
+    button.setAttribute('title', label);
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : String(error), true);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 function moveEntryEditPhotoCard(draggedCard, targetCard, clientY) {
@@ -3495,11 +3531,11 @@ function closeImageDialog() {
 
 function renderFavoritePhotoOptions() {
   const favoriteFiles = Array.from(state.uploadCatalogByKey.values()).filter((file) => (
-    String(file.relative_path ?? '').replace(/\\/g, '/').startsWith('favorite/')
+    file.pin === true
   ));
 
   if (favoriteFiles.length === 0) {
-    elements.favoritePhotoOptions.innerHTML = '<p class="muted favorite-photo-empty">No favorite images available.</p>';
+    elements.favoritePhotoOptions.innerHTML = '<p class="muted favorite-photo-empty">No pinned images available.</p>';
     return;
   }
 
@@ -3510,16 +3546,23 @@ function renderFavoritePhotoOptions() {
     const filePath = escapeHtml(file.file_path);
     return `
       <div class="favorite-photo-item">
-        <button class="favorite-photo-option${isSelected ? ' selected' : ''}" type="button" data-favorite-file-path="${filePath}" aria-pressed="${isSelected}"${state.detailImagesSubmitting ? ' disabled' : ''}>
+        <button class="favorite-photo-option${isSelected ? ' selected' : ''}" type="button" data-favorite-file-path="${filePath}" aria-label="${escapeHtml(file.name)}" title="${escapeHtml(file.name)}" aria-pressed="${isSelected}"${state.detailImagesSubmitting ? ' disabled' : ''}>
           <img src="${filePath}" alt="" loading="lazy" decoding="async">
-          <span>${escapeHtml(file.name)}</span>
         </button>
-        <button class="favorite-photo-remove" type="button" data-delete-favorite-file-path="${filePath}" aria-label="Remove favorite image ${escapeHtml(file.name)}" title="Remove favorite"${state.detailImagesSubmitting ? ' disabled' : ''}>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M6 4V2.8h4V4m2 0-.6 9H4.6L4 4m2.5 2v5m3-5v5" /></svg>
+        <button class="favorite-photo-pin" type="button" data-toggle-pin-file-path="${filePath}" aria-label="Unpin image ${escapeHtml(file.name)}" title="Unpin image"${state.detailImagesSubmitting ? ' disabled' : ''}>
+          ${pinIconMarkup(true)}
         </button>
       </div>
     `;
   }).join('');
+
+  elements.favoritePhotoOptions.querySelectorAll('[data-toggle-pin-file-path]').forEach((pinButton) => {
+    pinButton.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      void togglePinnedPhoto(pinButton.dataset.togglePinFilePath, pinButton);
+    });
+  });
 }
 
 async function openFavoriteImagePicker() {
@@ -3596,22 +3639,29 @@ function toggleFavoritePhotoSelection(filePath) {
   renderFavoritePhotoOptions();
 }
 
-async function removeFavoritePhoto(filePath) {
-  if (!window.confirm('Remove this image from favorite?')) return;
+async function togglePinnedPhoto(filePath, button) {
+  const file = state.uploadCatalogByKey.get(filePath);
+  const photoCard = button.closest('.favorite-photo-item');
+  state.uploadCatalogByKey.delete(filePath);
+  photoCard?.remove();
+  const selectedIndex = getEntryPhotoSelection().items.findIndex((item) => (
+    item.kind === 'existing' && item.filePath === filePath
+  ));
+  if (selectedIndex >= 0) removePhotoSelectionIndex(selectedIndex);
+  renderFavoritePhotoOptions();
 
   try {
-    await requestJson(`/api/uploads/favorite?file_path=${encodeURIComponent(filePath)}`, {
-      method: 'DELETE',
+    const result = await requestJson(`/api/uploads/pin?file_path=${encodeURIComponent(filePath)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin: false }),
     });
-    state.uploadCatalogByKey.delete(filePath);
-    const selectedIndex = getEntryPhotoSelection().items.findIndex((item) => (
-      item.kind === 'existing' && item.filePath === filePath
-    ));
-    if (selectedIndex >= 0) removePhotoSelectionIndex(selectedIndex);
-    renderFavoritePhotoOptions();
     elements.imageUploadStatus.classList.remove('error');
-    elements.imageUploadStatus.textContent = 'Favorite image removed.';
+    elements.imageUploadStatus.textContent = result.pin === false ? 'Image unpinned.' : 'Unable to unpin image.';
   } catch (error) {
+    if (file) state.uploadCatalogByKey.set(filePath, file);
+    await loadUploadCatalog(true);
+    renderFavoritePhotoOptions();
     window.alert(error instanceof Error ? error.message : String(error));
   }
 }
@@ -3631,54 +3681,17 @@ async function submitDetailImages() {
   if (!entry) return;
 
   state.detailImagesSubmitting = true;
-  const uploadItems = state.entrySelectedMediaItems.filter((item) => (
-    item.kind === 'pending' || item.kind === 'upload'
-  ));
-  const saveUploadsToFavorites = uploadItems.length > 0
-    && elements.saveUploadedImagesToFavorites.checked;
   renderPhotoSelectionQueue();
   renderFavoritePhotoOptions();
   elements.imageAdd.disabled = true;
   elements.imagePick.disabled = true;
   elements.imageUpload.disabled = true;
-  elements.saveUploadedImagesToFavorites.disabled = true;
   elements.imageUploadStatus.classList.remove('error');
-  elements.imageUploadStatus.textContent = saveUploadsToFavorites
-    ? 'Saving images to Favorites and adding them to the entry...'
-    : 'Adding selected images to the entry...';
+  elements.imageUploadStatus.textContent = 'Adding selected images to the entry...';
   try {
-    if (saveUploadsToFavorites) {
-      const favoriteFormData = new FormData();
-      uploadItems.forEach((item) => favoriteFormData.append('photos', item.file));
-      const favoriteResult = await requestJson('/api/uploads/favorite', {
-        method: 'POST',
-        body: favoriteFormData,
-      });
-      const favoritePaths = favoriteResult.file_paths;
-      if (!Array.isArray(favoritePaths)
-        || favoritePaths.length !== uploadItems.length
-        || favoritePaths.some((filePath) => typeof filePath !== 'string')) {
-        throw new Error('Favorite image upload returned an invalid file list.');
-      }
-
-      let uploadIndex = 0;
-      state.entrySelectedMediaItems = state.entrySelectedMediaItems.map((item) => {
-        if (item.kind !== 'pending' && item.kind !== 'upload') return item;
-        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
-        const filePath = favoritePaths[uploadIndex++];
-        return {
-          kind: 'existing',
-          filePath,
-          label: getFileNameFromPath(filePath),
-        };
-      });
-      syncPhotoSelectionQueue();
-      elements.imageUploadStatus.textContent = 'Adding images to the entry...';
-    } else {
-      state.entrySelectedMediaItems = state.entrySelectedMediaItems.map((item) => (
-        item.kind === 'pending' ? { ...item, kind: 'upload' } : item
-      ));
-    }
+    state.entrySelectedMediaItems = state.entrySelectedMediaItems.map((item) => (
+      item.kind === 'pending' ? { ...item, kind: 'upload' } : item
+    ));
 
     const formData = new FormData();
     formData.set('raw_text', entry.raw_text);
@@ -3711,7 +3724,6 @@ async function submitDetailImages() {
     state.detailImagesSubmitting = false;
     elements.imagePick.disabled = false;
     elements.imageUpload.disabled = false;
-    elements.saveUploadedImagesToFavorites.disabled = false;
     renderPhotoSelectionQueue();
   }
 }
@@ -3957,6 +3969,12 @@ function initializeEvents() {
   });
 
   elements.detailContent.addEventListener('click', (event) => {
+    const pinButton = event.target.closest('[data-detail-photo-pin]');
+    if (pinButton) {
+      event.stopPropagation();
+      void toggleDetailPhotoPin(Number(pinButton.dataset.detailPhotoPin), pinButton);
+      return;
+    }
     const confirmDeleteButton = event.target.closest('[data-confirm-delete-photo]');
     if (confirmDeleteButton) {
       event.stopPropagation();
@@ -4007,6 +4025,9 @@ function initializeEvents() {
     if (event.target.id === 'detail-tag-input') {
       void renderDetailTagSuggestions(event.target);
     }
+  });
+  elements.detailTags.addEventListener('focusin', (event) => {
+    if (event.target.id === 'detail-tag-input') void renderDetailTagSuggestions(event.target);
   });
   elements.detailTags.addEventListener('keydown', (event) => {
     if (event.target.id === 'detail-tag-input' && event.key === 'Enter') {
@@ -4139,11 +4160,22 @@ function initializeEvents() {
       const nextIDs = [...prefixIDs, Number(suggestion.dataset.tagId)]
         .filter((id) => Number.isInteger(id) && id > 0);
       elements.tagFilter.value = nextValue;
-      applyTagFilter(nextNames.join(', '), nextIDs, nextNames.length === 1 ? Number(suggestion.dataset.entryCount) : null);
+      applyTagFilter(
+        nextNames.join(', '),
+        nextIDs,
+        nextNames.length === 1 ? Number(suggestion.dataset.entryCount) : null,
+        nextNames.length === 1 && suggestion.dataset.pin === '1',
+      );
     }
   });
-  elements.renameTag.addEventListener('click', renameSelectedTag);
+  elements.tagFilter.addEventListener('focus', () => void renderFilterSuggestions());
+  elements.renameTag.addEventListener('click', openTagEditDialog);
   elements.deleteTag.addEventListener('click', deleteSelectedTag);
+  elements.closeTagEdit.addEventListener('click', () => closeDialog(elements.tagEditBackdrop));
+  elements.tagEditForm.addEventListener('submit', saveTagEdit);
+  elements.tagEditPinned.addEventListener('change', () => {
+    elements.tagEditPinIcon.classList.toggle('is-horizontal', !elements.tagEditPinned.checked);
+  });
 
   elements.entryTagInput.addEventListener('input', () => {
     renderInlineTagSuggestions(
@@ -4151,6 +4183,9 @@ function initializeEvents() {
       elements.entryTagSuggestions,
       state.entryFormMode === 'edit',
     );
+  });
+  elements.entryTagInput.addEventListener('focus', () => {
+    void renderInlineTagSuggestions(elements.entryTagInput, elements.entryTagSuggestions, state.entryFormMode === 'edit');
   });
   elements.entryTagInput.addEventListener('keydown', (event) => {
     if (state.entryFormMode !== 'edit' || event.key !== ',') return;
@@ -4182,6 +4217,7 @@ function initializeEvents() {
   elements.bulkSelectAll.addEventListener('change', toggleAllVisibleEntries);
   elements.bulkTagModes.forEach((input) => input.addEventListener('change', updateBulkTagMode));
   elements.bulkTagInput.addEventListener('input', () => void renderBulkTagSuggestions());
+  elements.bulkTagInput.addEventListener('focus', () => void renderBulkTagSuggestions());
   elements.bulkTagInput.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
       event.preventDefault();
@@ -4253,18 +4289,6 @@ function initializeEvents() {
   });
   elements.entryForm.addEventListener('change', () => {
     if (state.entryFormMode === 'edit') state.entryFormDirty = true;
-  });
-  elements.favoritePhotoOptions.addEventListener('click', (event) => {
-    const removeButton = event.target.closest('[data-delete-favorite-file-path]');
-    if (removeButton) {
-      event.stopPropagation();
-      void removeFavoritePhoto(removeButton.dataset.deleteFavoriteFilePath);
-      return;
-    }
-
-    const option = event.target.closest('[data-favorite-file-path]');
-    if (!option) return;
-    toggleFavoritePhotoSelection(option.dataset.favoriteFilePath);
   });
 
   elements.toggleCalendar.addEventListener('click', () => {
@@ -4447,7 +4471,7 @@ function initializeEvents() {
   elements.entries.addEventListener('scroll', loadMoreEntriesIfNeeded, { passive: true });
   window.addEventListener('resize', layoutMobileEntries);
 
-  [elements.quickLinkBackdrop, elements.entryBackdrop, elements.detailBackdrop, elements.imageBackdrop, elements.galleryBackdrop].forEach((backdrop) => {
+  [elements.quickLinkBackdrop, elements.entryBackdrop, elements.detailBackdrop, elements.imageBackdrop, elements.galleryBackdrop, elements.tagEditBackdrop].forEach((backdrop) => {
     backdrop.addEventListener('click', (event) => {
       if (event.target === backdrop) {
         if (isDialogResizeCloseSuppressed()) return;
@@ -4516,6 +4540,9 @@ function initializeDetailRuntime() {
     if (removeButton) void saveDetailTags(detailTagNames().filter((name) => name !== removeButton.dataset.removeDetailTag));
   });
   elements.detailTags.addEventListener('input', (event) => {
+    if (event.target.id === 'detail-tag-input') void renderDetailTagSuggestions(event.target);
+  });
+  elements.detailTags.addEventListener('focusin', (event) => {
     if (event.target.id === 'detail-tag-input') void renderDetailTagSuggestions(event.target);
   });
   elements.detailTags.addEventListener('keydown', (event) => {

@@ -1172,6 +1172,19 @@ final class EntryRepository {
         return Array(Set(tags)).sorted().filter { normalizedQuery.isEmpty || $0.lowercased().contains(normalizedQuery) }
     }
 
+    func tagSuggestions(for query: String) async throws -> [TagSuggestion] {
+        do {
+            return try await client.listTagSuggestions(query: query)
+        } catch {
+            let names = try await suggestions(for: query)
+            return names.enumerated().map { TagSuggestion(id: $0.offset, name: $0.element, pin: false, entryCount: 0) }
+        }
+    }
+
+    func setTagPinned(id: Int, pin: Bool) async throws -> TagSuggestion {
+        try await client.setTagPinned(id: id, pin: pin)
+    }
+
     func localJournals() async -> [SavedJournal] {
         await journalStore.list()
     }

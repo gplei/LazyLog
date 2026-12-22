@@ -5,6 +5,7 @@ import {
   listSavedJournalFilters,
   renameSavedJournalFilter,
   saveJournalFilter,
+  setSavedJournalPin,
   updateSavedJournalDate,
   type SavedJournalFilters,
 } from '../repositories/savedJournalRepository';
@@ -115,5 +116,18 @@ export async function updateSavedJournalDateRoute(request: Request, response: Re
   if (!savedJournal) {
     throw new HttpError(404, 'Saved journal not found');
   }
+  response.json({ savedJournal });
+}
+
+export async function updateSavedJournalPinRoute(request: Request, response: Response) {
+  const id = Number(request.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) {
+    throw new HttpError(400, 'Invalid saved journal id');
+  }
+  if (typeof request.body?.pin !== 'boolean') {
+    throw new HttpError(400, 'pin must be a boolean');
+  }
+  const savedJournal = setSavedJournalPin(id, request.body.pin);
+  if (!savedJournal) throw new HttpError(404, 'Saved journal not found');
   response.json({ savedJournal });
 }

@@ -74,13 +74,12 @@ const dialogMarkup = `
   <section id="image-backdrop" class="dialog-backdrop" aria-modal="true" role="dialog">
     <article class="dialog compact-dialog image-dialog">
       <div class="dialog-header"><h2>Add Images</h2><button id="image-cancel" class="button secondary" type="button">Cancel</button></div>
-      <div class="actions image-picker-controls"><button id="image-pick" class="button" type="button">Favorites</button><button id="image-upload" class="button" type="button">Upload</button></div>
+      <div class="actions image-picker-controls"><button id="image-pick" class="button" type="button">Pinned</button><button id="image-upload" class="button" type="button">Upload</button></div>
       <div class="photo-source-wrap">
         <input id="entry-media-files" name="photos" type="file" accept=".jpg,.jpeg,.png,.gif,.webp,.avif,.bmp,.tif,.tiff,.heic,.heif,image/*" multiple hidden>
         <input id="entry-media-items" name="media_items" type="hidden" value="[]">
         <div id="favorite-photo-picker" class="favorite-photo-picker" hidden><div class="favorite-photo-grid" id="favorite-photo-options"></div></div>
         <div class="selected-photo-section"><div id="entry-photo-selection" class="selected-photo-grid"></div></div>
-        <label id="save-favorites-option" class="save-favorites-option" hidden><input id="save-uploaded-images-to-favorites" type="checkbox"> Also save uploaded images to Favorites</label>
         <p id="image-upload-status" class="image-upload-status" role="status" aria-live="polite"></p>
       </div>
       <div class="actions image-dialog-actions"><button id="image-add" class="button" type="button" disabled hidden>Add to entry</button></div>

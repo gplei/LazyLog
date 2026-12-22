@@ -111,16 +111,29 @@ struct SavedJournal: Codable, Identifiable {
     let id: Int
     let title: String
     let date: String
+    let pin: Bool
     let filter: [String: String]
     let filterDescription: String?
     let createdAt: String
     let updatedAt: String
 
     enum CodingKeys: String, CodingKey {
-        case id, title, date, filter
+        case id, title, date, filter, pin
         case filterDescription = "filter_description"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int.self, forKey: .id)
+        title = try container.decode(String.self, forKey: .title)
+        date = try container.decode(String.self, forKey: .date)
+        pin = try container.decodeIfPresent(Bool.self, forKey: .pin) ?? false
+        filter = try container.decode([String: String].self, forKey: .filter)
+        filterDescription = try container.decodeIfPresent(String.self, forKey: .filterDescription)
+        createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt) ?? ""
+        updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt) ?? ""
     }
 
 }
@@ -148,6 +161,7 @@ final class EntryStore: ObservableObject {
     @Published private(set) var activeTagFilter: String?
     @Published private(set) var pinFilter = false
     @Published private(set) var tagSuggestions: [String] = []
+    @Published private(set) var tagSuggestionOptions: [TagSuggestion] = []
     @Published var errorMessage: String?
     @Published private(set) var pendingCount = 0
     @Published private(set) var syncStatusText = "Syncing local data…"
@@ -344,19 +358,37 @@ final class EntryStore: ObservableObject {
         tagSearchGeneration += 1
         let generation = tagSearchGeneration
         guard !normalizedQuery.isEmpty else {
-            tagSuggestions = []
+            do {
+                let options = try await repository.tagSuggestions(for: "")
+                guard generation == tagSearchGeneration else { return }
+                tagSuggestionOptions = options
+                tagSuggestions = options.map(\.name)
+            } catch {
+                tagSuggestionOptions = []
+                tagSuggestions = []
+            }
             return
         }
 
         do {
-            let suggestions = try await repository.suggestions(for: normalizedQuery)
+            let options = try await repository.tagSuggestions(for: normalizedQuery)
             guard generation == tagSearchGeneration else { return }
-            tagSuggestions = suggestions
+            tagSuggestionOptions = options
+            tagSuggestions = options.map(\.name)
             errorMessage = nil
         } catch {
             if generation == tagSearchGeneration {
                 errorMessage = error.localizedDescription
             }
+        }
+    }
+
+    func toggleTagPinned(_ suggestion: TagSuggestion, query: String) async {
+        do {
+            _ = try await repository.setTagPinned(id: suggestion.id, pin: !suggestion.pin)
+            await loadTagSuggestions(for: query)
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 

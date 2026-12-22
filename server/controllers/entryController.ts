@@ -18,9 +18,15 @@ import {
   addTagToEntries,
   removeTagFromEntries,
   toggleJournalEntryPin,
+  ensureMediaPin,
+  setMediaPin,
+  toggleMediaPin,
+  getMediaPin,
+  deleteUnreferencedMedia,
+  toggleEntryMediaPin,
 } from '../repositories/journalRepository';
 import { env } from '../config/env';
-import { copyUploadedPhotoToFavorite, deleteFavoritePhotoFile, removePhotoFiles, saveUploadedPhotos } from '../services/photoStorage';
+import { deleteFavoritePhotoFile, removePhotoFiles, saveUploadedPhotos } from '../services/photoStorage';
 import { HttpError } from '../utils/http';
 import type { EntryLocation } from '../repositories/journalRepository';
 import { parseTagNames } from '../utils/tags';
@@ -239,6 +245,7 @@ export async function listUploads(_request: Request, response: Response) {
           file_path: toUploadPublicPath(fileName),
           size: fileStat.size,
           modified_at: Math.round(fileStat.mtimeMs),
+          pin: ensureMediaPin(fileName, fileName.startsWith(`${FAVORITE_DIRECTORY}/`)),
         };
       }),
   );
@@ -282,23 +289,10 @@ export async function uploadEntryPhotos(request: Request, response: Response) {
   response.status(201).json({ file_paths: fileNames.map(resolveUploadPublicPath) });
 }
 
-export async function uploadFavoritePhotos(request: Request, response: Response) {
-  const files = uploadedFiles(request);
-  const uploadedPaths = await saveUploadedPhotos(files);
-  const favoritePaths = await Promise.all(
-    uploadedPaths.map((filePath, index) => copyUploadedPhotoToFavorite(filePath, files[index].originalname)),
-  );
-  response.status(201).json({ file_paths: favoritePaths.map(resolveUploadPublicPath) });
-}
-
 export async function deleteFavoritePhoto(request: Request, response: Response) {
   const rawFilePath = request.query.file_path;
   const filePath = typeof rawFilePath === 'string' ? normalizeUploadFilePath(rawFilePath) : '';
-  if (!filePath
-    || !filePath.startsWith(`${FAVORITE_DIRECTORY}/`)
-    || path.posix.dirname(filePath) !== FAVORITE_DIRECTORY) {
-    throw new HttpError(400, 'Invalid favorite image path');
-  }
+  if (!filePath || !getMediaPin(filePath)) throw new HttpError(404, 'Favorite image not found');
 
   const references = getEntriesReferencingPhoto(filePath);
   if (references.length > 0) {
@@ -309,8 +303,22 @@ export async function deleteFavoritePhoto(request: Request, response: Response) 
     );
   }
 
-  await deleteFavoritePhotoFile(filePath);
+  setMediaPin(filePath, false);
+  if (deleteUnreferencedMedia(filePath)) await deleteFavoritePhotoFile(filePath);
   response.json({ deleted: true });
+}
+
+export async function togglePinnedUpload(request: Request, response: Response) {
+  const rawFilePath = request.query.file_path;
+  const filePath = typeof rawFilePath === 'string' ? rawFilePath : '';
+  const requestedPin = typeof request.body?.pin === 'boolean' ? request.body.pin : null;
+  const result = requestedPin === null
+    ? toggleMediaPin(filePath)
+    : setMediaPin(filePath, requestedPin)
+      ? { pin: requestedPin }
+      : null;
+  if (!result) throw new HttpError(404, 'Pinned image not found');
+  response.json(result);
 }
 
 export async function createEntry(request: Request, response: Response) {
@@ -412,8 +420,10 @@ export async function updateEntry(request: Request, response: Response) {
   const orderedMediaIds = parseMediaIds(request.body.ordered_media_ids);
   const tags = parseTagNames(request.body.tags as string | undefined);
   const uploadedPhotoPaths = await saveUploadedPhotos(uploadedFiles(request));
-  const orderedMediaPaths = resolveRequestedMediaPaths(request, uploadedPhotoPaths);
-  const addedFilePaths = orderedMediaPaths ?? uploadedPhotoPaths;
+  // Reuse existing media paths (including pinned images) instead of uploading
+  // another copy when an image is selected from the media picker.
+  const requestedMediaPaths = resolveRequestedMediaPaths(request, uploadedPhotoPaths);
+  const addedFilePaths = requestedMediaPaths ?? uploadedPhotoPaths;
 
   await updateJournalEntry(
     id,
@@ -479,6 +489,16 @@ export async function toggleEntryPin(request: Request, response: Response) {
   }
 
   response.json(updatedEntry);
+}
+
+export async function toggleEntryMediaPinController(request: Request, response: Response) {
+  const entryId = parseEntryId(request.params.id);
+  const mediaId = parseMediaId(request.params.mediaId);
+  if (!entryId || !mediaId) throw new HttpError(400, 'Invalid media id');
+
+  const result = toggleEntryMediaPin(entryId, mediaId);
+  if (!result) throw new HttpError(404, 'Photo not found');
+  response.json(result);
 }
 
 export async function deleteEntry(request: Request, response: Response) {

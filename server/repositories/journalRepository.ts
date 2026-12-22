@@ -88,6 +88,76 @@ function getMediaRowsByPaths(filePaths: string[]) {
     .filter((row): row is { id: number; file_path: string } => Boolean(row));
 }
 
+export function ensureMediaPin(filePath: string, pinIfMissing = false) {
+  const normalizedFilePath = normalizeUploadFilePath(filePath);
+  if (!normalizedFilePath) return false;
+  db.prepare('insert or ignore into media (file_path, pin) values (?, ?)').run(normalizedFilePath, pinIfMissing ? 1 : 0);
+  if (pinIfMissing) {
+    db.prepare('update media set pin = 1 where file_path = ?').run(normalizedFilePath);
+  }
+  const row = getRow<{ pin: number }>('select pin from media where file_path = ?', [normalizedFilePath]);
+  return Number(row?.pin) === 1;
+}
+
+export function setMediaPin(filePath: string, pin: boolean) {
+  const normalizedFilePath = normalizeUploadFilePath(filePath);
+  if (!normalizedFilePath) return false;
+  const result = db.prepare(
+    `update media
+     set pin = ?, updated_at = CURRENT_TIMESTAMP,
+         updated_at_iso = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     where file_path = ?`,
+  ).run(pin ? 1 : 0, normalizedFilePath);
+  return result.changes > 0;
+}
+
+export function toggleMediaPin(filePath: string) {
+  const normalizedFilePath = normalizeUploadFilePath(filePath);
+  if (!normalizedFilePath) return null;
+  const row = getRow<{ pin: number }>('select pin from media where file_path = ?', [normalizedFilePath]);
+  if (!row) return null;
+
+  const pin = Number(row.pin) !== 1;
+  setMediaPin(normalizedFilePath, pin);
+  return { pin };
+}
+
+export function toggleEntryMediaPin(entryId: number, entryMediaId: number) {
+  const row = getRow<{ pin: number }>(
+    `select m.pin
+     from entry_media em
+     join media m on m.id = em.media_id
+     where em.entry_id = ? and em.id = ?`,
+    [entryId, entryMediaId],
+  );
+  if (!row) return null;
+
+  const pin = Number(row.pin) !== 1;
+  db.prepare(
+    `update media
+     set pin = ?, updated_at = CURRENT_TIMESTAMP,
+         updated_at_iso = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     where id = (select media_id from entry_media where entry_id = ? and id = ?)`,
+  ).run(pin ? 1 : 0, entryId, entryMediaId);
+  return { pin };
+}
+
+export function getMediaPin(filePath: string) {
+  const normalizedFilePath = normalizeUploadFilePath(filePath);
+  if (!normalizedFilePath) return false;
+  const row = getRow<{ pin: number }>('select pin from media where file_path = ?', [normalizedFilePath]);
+  return Number(row?.pin) === 1;
+}
+
+export function deleteUnreferencedMedia(filePath: string) {
+  const normalizedFilePath = normalizeUploadFilePath(filePath);
+  if (!normalizedFilePath || hasMediaReferences(Number(getRow<{ id: number }>('select id from media where file_path = ?', [normalizedFilePath])?.id))) {
+    return false;
+  }
+  db.prepare('delete from media where file_path = ?').run(normalizedFilePath);
+  return true;
+}
+
 function getEntryMediaRows(entryId: number) {
   return allRows<{
     id: number;
@@ -312,10 +382,11 @@ function createTags(tagNames: string[]) {
     insertTag.run(tagName);
   }
 
-  return allRows(`select id, name from tag where name in (${placeholders(tagNames.length)})`, tagNames)
+  return allRows(`select id, name, pin from tag where name in (${placeholders(tagNames.length)})`, tagNames)
     .map((row) => ({
       id: Number(row.id),
       name: String(row.name),
+      pin: Number(row.pin) === 1,
     }));
 }
 
@@ -337,7 +408,7 @@ function linkEntryTags(entryId: number, tagNames: string[]) {
 
 function getTagsForEntry(entryId: number) {
   return allRows(
-    `select t.id, t.name
+    `select t.id, t.name, t.pin
      from entry_tag et
      join tag t on t.id = et.tag_id
      where et.entry_id = ?
@@ -346,6 +417,7 @@ function getTagsForEntry(entryId: number) {
   ).map((row) => ({
     id: Number(row.id),
     name: String(row.name),
+    pin: Number(row.pin) === 1,
   }));
 }
 
@@ -583,7 +655,7 @@ export async function getJournalEntry(id: number) {
   }
 
   const photos = allRows(
-    `select em.id, em.entry_id, m.file_path, em.sort_order, em.is_cover
+    `select em.id, em.entry_id, m.file_path, m.pin, em.sort_order, em.is_cover
      from entry_media em
      join media m on m.id = em.media_id
      where em.entry_id = ?
@@ -609,6 +681,7 @@ export async function getJournalEntry(id: number) {
       entry_id: Number(row.entry_id),
       file_path: resolveUploadPublicPath(String(row.file_path)),
       thumbnail_path: resolveThumbnailPublicPath(String(row.file_path)),
+      pin: Number(row.pin) === 1,
       sort_order: Number(row.sort_order),
       is_cover: Number(row.sort_order) === 0,
     })),
@@ -638,12 +711,13 @@ export async function getJournalEntryChanges(cursor = '', limit = 100) {
   // Returning the catalog on every incremental page prevents a tag rename
   // from being skipped when its timestamp is older than the entry cursor.
   const tags = allRows(
-    `select id, name, created_at, updated_at_iso
+    `select id, name, pin, created_at, updated_at_iso
      from tag
      order by id asc`,
   ).map((row) => ({
     id: Number(row.id),
     name: String(row.name),
+    pin: Number(row.pin) === 1,
     created_at: String(row.created_at),
     updated_at_iso: String(row.updated_at_iso),
   }));
@@ -904,30 +978,57 @@ export async function getTagOptions(search?: string | null, ids?: string | null,
 
   if (uniqueIDs.length > 0) {
     const rows = allRows(
-      `select t.id, t.name, count(et.entry_id) as entry_count
+      `select t.id, t.name, t.pin, count(et.entry_id) as entry_count
        from tag t
        left join entry_tag et on et.tag_id = t.id
        where t.id in (${placeholders(uniqueIDs.length)})
-       group by t.id, t.name
+       group by t.id, t.name, t.pin
        order by name asc`,
       uniqueIDs,
     );
-    return rows.map((row) => ({ id: Number(row.id), name: String(row.name), entry_count: Number(row.entry_count) }));
+    return rows.map((row) => ({ id: Number(row.id), name: String(row.name), pin: Number(row.pin) === 1, entry_count: Number(row.entry_count) }));
   }
 
-  if (!query) return [];
+  if (!query) {
+    const rows = allRows(
+      `select t.id, t.name, t.pin, count(et.entry_id) as entry_count
+       from tag t
+       left join entry_tag et on et.tag_id = t.id
+       where t.pin = 1
+       group by t.id, t.name, t.pin
+       order by t.name asc
+       limit ?`,
+      [maxLimit],
+    );
+    return rows.map((row) => ({ id: Number(row.id), name: String(row.name), pin: true, entry_count: Number(row.entry_count) }));
+  }
 
   const rows = allRows(
-    `select t.id, t.name, count(et.entry_id) as entry_count
+    `select t.id, t.name, t.pin, count(et.entry_id) as entry_count
      from tag t
      left join entry_tag et on et.tag_id = t.id
      where lower(t.name) like lower(?)
-     group by t.id, t.name
+     group by t.id, t.name, t.pin
      order by t.name asc
      limit ?`,
     [`%${query}%`, maxLimit],
   );
-  return rows.map((row) => ({ id: Number(row.id), name: String(row.name), entry_count: Number(row.entry_count) }));
+  return rows.map((row) => ({ id: Number(row.id), name: String(row.name), pin: Number(row.pin) === 1, entry_count: Number(row.entry_count) }));
+}
+
+export async function setTagPinned(id: number, pin: boolean) {
+  const result = db.prepare(
+    `update tag
+     set pin = ?,
+         updated_at = CURRENT_TIMESTAMP,
+         updated_at_iso = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     where id = ?`,
+  ).run(pin ? 1 : 0, id);
+  if (result.changes === 0) return null;
+  return getRow<{ id: number; name: string; pin: number }>(
+    'select id, name, pin from tag where id = ?',
+    [id],
+  );
 }
 
 export async function renameTag(oldName: string, newName: string) {

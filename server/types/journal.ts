@@ -1,6 +1,7 @@
 export type JournalTag = {
   id: number;
   name: string;
+  pin: boolean;
 };
 
 export type JournalEntry = {
@@ -24,6 +25,7 @@ export type JournalPhoto = {
   entry_id: number;
   file_path: string;
   thumbnail_path: string;
+  pin: boolean;
   sort_order: number;
   is_cover: boolean;
 };

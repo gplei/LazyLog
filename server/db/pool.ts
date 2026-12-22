@@ -36,6 +36,7 @@ function ensureBaseSchema() {
     create table if not exists tag (
       id integer primary key autoincrement,
       name text not null,
+      pin integer not null default 0,
       created_at text not null default current_timestamp,
       updated_at text not null default current_timestamp,
       updated_at_iso text not null default (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
@@ -91,6 +92,7 @@ function ensureBaseSchema() {
     create table if not exists media (
       id integer primary key autoincrement,
       file_path text not null unique,
+      pin integer not null default 0,
       created_at text not null default current_timestamp,
       updated_at text not null default current_timestamp,
       updated_at_iso text not null default (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
@@ -177,6 +179,7 @@ function ensureBaseSchema() {
       title text not null,
       date text not null default (date('now', 'localtime')),
       "filter" text not null,
+      pin integer not null default 0,
       created_at text not null default current_timestamp,
       updated_at text not null default current_timestamp,
       updated_at_iso text not null default (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
@@ -407,6 +410,24 @@ function ensureEntryPinColumn() {
   db.exec('alter table entry add column pin integer not null default 0');
 }
 
+function ensureTagPinColumn() {
+  const columns = db.prepare('pragma table_info(tag)').all() as Array<{ name: string }>;
+  const hasPin = columns.some((column) => column.name === 'pin');
+  const hasPinned = columns.some((column) => column.name === 'pinned');
+  if (!hasPin) {
+    db.exec('alter table tag add column pin integer not null default 0');
+    if (hasPinned) db.exec('update tag set pin = coalesce(pinned, 0)');
+  }
+  if (hasPinned) db.exec('alter table tag drop column pinned');
+}
+
+function ensurePinColumn(table: 'media' | 'journal') {
+  const columns = db.prepare(`pragma table_info("${table}")`).all() as Array<{ name: string }>;
+  if (!columns.some((column) => column.name === 'pin')) {
+    db.exec(`alter table "${table}" add column pin integer not null default 0`);
+  }
+}
+
 function ensureEntryLocationColumns() {
   const columns = getEntryColumns();
   for (const column of ['latitude', 'longitude', 'location_name']) {
@@ -504,6 +525,9 @@ ensureModuleSettings();
 ensureQuickLinkGroupNameColumn();
 ensureQuickLinkGroupSettings();
 ensureEntryPinColumn();
+ensureTagPinColumn();
+ensurePinColumn('media');
+ensurePinColumn('journal');
 ensureEntryClientUUID();
 ensureEntryLocationColumns();
 ensureEntryDeletedColumn();

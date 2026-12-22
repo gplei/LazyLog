@@ -27,11 +27,13 @@ struct SyncedTag: Codable {
     let name: String
     let createdAt: String
     let updatedAtISO: String
+    let pin: Bool
 
     enum CodingKeys: String, CodingKey {
         case id, name
         case createdAt = "created_at"
         case updatedAtISO = "updated_at_iso"
+        case pin
     }
 
     init(from decoder: Decoder) throws {
@@ -40,6 +42,34 @@ struct SyncedTag: Codable {
         name = try container.decode(String.self, forKey: .name)
         createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt) ?? ""
         updatedAtISO = try container.decodeIfPresent(String.self, forKey: .updatedAtISO) ?? ""
+        pin = try container.decodeIfPresent(Bool.self, forKey: .pin) ?? false
+    }
+}
+
+struct TagSuggestion: Codable, Hashable {
+    let id: Int
+    let name: String
+    let pin: Bool
+    let entryCount: Int
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, pin
+        case entryCount = "entry_count"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        pin = try container.decodeIfPresent(Bool.self, forKey: .pin) ?? false
+        entryCount = try container.decodeIfPresent(Int.self, forKey: .entryCount) ?? 0
+    }
+
+    init(id: Int, name: String, pin: Bool, entryCount: Int) {
+        self.id = id
+        self.name = name
+        self.pin = pin
+        self.entryCount = entryCount
     }
 }
 
@@ -168,6 +198,30 @@ struct LazyLogAPI {
         let (data, response) = try await data(from: components.url!, timeout: Self.listRequestTimeout)
         try validate(response: response, data: data)
         return try JSONDecoder().decode(TagsResponse.self, from: data).tags
+    }
+
+    func listTagSuggestions(query: String) async throws -> [TagSuggestion] {
+        var components = URLComponents(url: baseURL.appendingPathComponent("tags"), resolvingAgainstBaseURL: false)!
+        components.queryItems = [
+            URLQueryItem(name: "include_ids", value: "1"),
+            URLQueryItem(name: "search", value: query),
+            URLQueryItem(name: "limit", value: "100"),
+        ]
+        let (data, response) = try await data(from: components.url!, timeout: Self.listRequestTimeout)
+        try validate(response: response, data: data)
+        return try JSONDecoder().decode(TagSuggestionsResponse.self, from: data).tags
+    }
+
+    func setTagPinned(id: Int, pin: Bool) async throws -> TagSuggestion {
+        var request = URLRequest(url: baseURL.appendingPathComponent("tags/\(id)/pin"))
+        request.httpMethod = "PATCH"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["pin": pin])
+        request.timeoutInterval = Self.listRequestTimeout
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try validate(response: response, data: data)
+        struct Response: Codable { let tag: TagSuggestion }
+        return try JSONDecoder().decode(Response.self, from: data).tag
     }
 
     func createEntry(text: String, date: String, tags: String, clientUUID: String? = nil, images: [Data] = [], location: EntryLocation? = nil) async throws -> Entry {
@@ -324,6 +378,10 @@ private struct EntryResponse: Codable {
 
 private struct TagsResponse: Codable {
     let tags: [String]
+}
+
+private struct TagSuggestionsResponse: Codable {
+    let tags: [TagSuggestion]
 }
 
 private struct SavedJournalsResponse: Codable {

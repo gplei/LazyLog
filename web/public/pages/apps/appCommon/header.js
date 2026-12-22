@@ -1,6 +1,6 @@
 const pages = [
-  { key: 'log', label: 'Logs', href: '/pages/apps/log.html', icon: 'notebook' },
-  { key: 'journal', label: 'Journal Presets', href: '/pages/apps/journal-list.html', icon: 'sliders-horizontal' },
+  { key: 'log', label: 'Logs', href: '/pages/apps/log.html' },
+  { key: 'journal', label: 'Journals', href: '/pages/apps/journal-list.html' },
   { key: 'trade', label: 'Trade', href: '/pages/apps/trade.html' },
   { key: 'transaction', label: 'Transaction', href: '/pages/apps/transaction.html' },
   { key: 'hayday', label: 'Hay Day', href: '/pages/apps/hayday.html' },

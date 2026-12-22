@@ -6,6 +6,7 @@ export interface SavedJournalFilter {
   id: number;
   title: string;
   date: string;
+  pin: boolean;
   filter: SavedJournalFilters;
   filter_description: string | null;
   created_at: string;
@@ -53,6 +54,7 @@ interface SavedJournalFilterRow {
   title: string;
   date: string;
   filter: string;
+  pin: number;
   created_at: string;
   updated_at: string;
   updated_at_iso: string;
@@ -64,6 +66,7 @@ function formatSavedJournalFilter(row: SavedJournalFilterRow): SavedJournalFilte
     id: row.id,
     title: row.title,
     date: row.date,
+    pin: Number(row.pin) === 1,
     filter,
     filter_description: describeSavedJournalFilter(filter),
     created_at: row.created_at,
@@ -82,7 +85,7 @@ function canonicalFilterJson(filters: SavedJournalFilters) {
 
 export function listSavedJournalFilters() {
   const rows = db.prepare(`
-    select id, title, date, "filter", created_at, updated_at, updated_at_iso
+    select id, title, date, "filter", pin, created_at, updated_at, updated_at_iso
     from journal
     order by date desc, created_at desc, id desc
   `).all() as SavedJournalFilterRow[];
@@ -100,7 +103,7 @@ export function listSavedJournalFilters() {
 
 export function getSavedJournalFilter(id: number) {
   const row = db.prepare(`
-    select id, title, date, "filter", created_at, updated_at, updated_at_iso
+    select id, title, date, "filter", pin, created_at, updated_at, updated_at_iso
     from journal
     where id = ?
   `).get(id) as SavedJournalFilterRow | undefined;
@@ -144,7 +147,7 @@ export function saveJournalFilter(title: string, filters: SavedJournalFilters) {
     }
 
     const row = db.prepare(`
-      select id, title, date, "filter", created_at, updated_at, updated_at_iso
+      select id, title, date, "filter", pin, created_at, updated_at, updated_at_iso
       from journal
       where id = ?
     `).get(id) as SavedJournalFilterRow | undefined;
@@ -174,7 +177,7 @@ export function renameSavedJournalFilter(id: number, title: string) {
   if (result.changes === 0) return null;
 
   const row = db.prepare(`
-    select id, title, date, "filter", created_at, updated_at, updated_at_iso
+    select id, title, date, "filter", pin, created_at, updated_at, updated_at_iso
     from journal
     where id = ?
   `).get(id) as SavedJournalFilterRow | undefined;
@@ -196,7 +199,24 @@ export function updateSavedJournalDate(id: number, date: string) {
   if (result.changes === 0) return null;
 
   const row = db.prepare(`
-    select id, title, date, "filter", created_at, updated_at, updated_at_iso
+    select id, title, date, "filter", pin, created_at, updated_at, updated_at_iso
+    from journal
+    where id = ?
+  `).get(id) as SavedJournalFilterRow | undefined;
+  return row ? formatSavedJournalFilter(row) : null;
+}
+
+export function setSavedJournalPin(id: number, pin: boolean) {
+  const result = db.prepare(`
+    update journal
+    set pin = ?, updated_at = current_timestamp,
+      updated_at_iso = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+    where id = ?
+  `).run(pin ? 1 : 0, id);
+  if (result.changes === 0) return null;
+
+  const row = db.prepare(`
+    select id, title, date, "filter", pin, created_at, updated_at, updated_at_iso
     from journal
     where id = ?
   `).get(id) as SavedJournalFilterRow | undefined;

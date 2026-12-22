@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { deleteUnusedTag, getTagOptions, getTags, renameTag } from '../repositories/journalRepository';
+import { deleteUnusedTag, getTagOptions, getTags, renameTag, setTagPinned } from '../repositories/journalRepository';
 import { HttpError } from '../utils/http';
 
 export async function listTags(request: Request, response: Response) {
@@ -45,4 +45,18 @@ export async function deleteTagController(request: Request, response: Response) 
   if (result.kind === 'not_found') throw new HttpError(404, 'Tag not found');
   if (result.kind === 'in_use') throw new HttpError(409, 'Tag is used by one or more Logs');
   response.status(204).end();
+}
+
+export async function setTagPinnedController(request: Request, response: Response) {
+  const id = Number(request.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) {
+    throw new HttpError(400, 'Invalid tag id');
+  }
+  if (typeof request.body?.pin !== 'boolean') {
+    throw new HttpError(400, 'pin must be a boolean');
+  }
+
+  const tag = await setTagPinned(id, request.body.pin);
+  if (!tag) throw new HttpError(404, 'Tag not found');
+  response.json({ tag: { id: Number(tag.id), name: String(tag.name), pin: Number(tag.pin) === 1 } });
 }

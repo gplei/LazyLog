@@ -183,6 +183,24 @@
       </article>
     </section>
 
+    <section id="tag-edit-backdrop" class="dialog-backdrop" aria-modal="true" role="dialog">
+      <article class="dialog compact-dialog">
+        <div class="dialog-header">
+          <h2>Edit Tag</h2>
+          <div class="dialog-actions">
+            <button id="tag-edit-save" class="button" type="submit" form="tag-edit-form">OK</button>
+            <button id="close-tag-edit" class="button secondary" type="button">Cancel</button>
+          </div>
+        </div>
+        <form id="tag-edit-form">
+          <div class="tag-edit-row">
+            <label class="tag-edit-pinned" title="Pinned"><input id="tag-edit-pinned" type="checkbox" aria-label="Pinned"><svg id="tag-edit-pin-icon" class="tag-edit-pin-icon is-horizontal" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M9 3h6l1 7 3 3v1H5v-1l3-3 1-7Z" /><path d="M12 14v7" /></svg></label>
+            <label class="tag-edit-name-field" for="tag-edit-name"><span>Tag name</span><input id="tag-edit-name" required autocomplete="off"></label>
+          </div>
+        </form>
+      </article>
+    </section>
+
     <script type="module" src="/pages/apps/appCommon/header.js"></script>
     <script type="module" src="/pages/apps/appCommon/logDialogHost.js"></script>
     <script type="module" src="/app.js"></script>

@@ -11,7 +11,7 @@ async function requestJson(url, options) {
   const data = response.status === 204 ? null : await response.json();
 
   if (!response.ok) {
-    throw new Error(data?.error || 'Unable to load Journal Presets');
+    throw new Error(data?.error || 'Unable to load Journals');
   }
 
   return data;
@@ -23,6 +23,17 @@ function createActionButton(label, className, action, savedId) {
   button.className = className;
   button.dataset[action] = String(savedId);
   button.textContent = label;
+  return button;
+}
+
+function createPinButton(savedJournal) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'saved-journal-icon-button saved-journal-pin-button';
+  button.dataset.pinSavedJournal = String(savedJournal.id);
+  button.setAttribute('aria-label', savedJournal.pin ? 'Unpin Journal' : 'Pin Journal');
+  button.title = savedJournal.pin ? 'Unpin Journal' : 'Pin Journal';
+  button.innerHTML = `<svg class="saved-journal-pin-icon${savedJournal.pin ? '' : ' is-horizontal'}" aria-hidden="true" viewBox="0 0 24 24" focusable="false"><path d="M9 3h6l1 7 3 3v1H5v-1l3-3 1-7Z" /><path d="M12 14v7" /></svg>`;
   return button;
 }
 
@@ -77,7 +88,7 @@ function renderSavedJournal(savedJournal) {
   cover.className = 'saved-journal-cover';
   cover.append(createJournalPlaceholder());
 
-  actions.append(deleteButton);
+  actions.append(createPinButton(savedJournal), deleteButton);
   heading.append(title, actions);
   meta.append(count, date);
   card.append(cover, heading, filterDescription, meta);
@@ -142,20 +153,29 @@ async function loadJournalCover(savedJournal, cover, filterDescription, countEle
 
 async function loadSavedJournals() {
   statusElement.classList.remove('error');
-  statusElement.textContent = 'Loading Journal Presets...';
+  statusElement.textContent = 'Loading Journals...';
   const result = await requestJson('/api/saved-journals');
   loadedSavedJournals = Array.isArray(result.savedJournals) ? result.savedJournals : [];
 
   if (loadedSavedJournals.length === 0) {
     const emptyMessage = document.createElement('p');
     emptyMessage.className = 'saved-journals-empty';
-    emptyMessage.textContent = 'No Journal Presets yet. Save the current filter as a Preset to see it here.';
+    emptyMessage.textContent = 'No Journals yet. Save the current filter as a Preset to see it here.';
     tableBody.replaceChildren(emptyMessage);
   } else {
-    tableBody.replaceChildren(...loadedSavedJournals.map(renderSavedJournal));
+    const pinnedJournals = loadedSavedJournals.filter((journal) => journal.pin === true);
+    const unpinnedJournals = loadedSavedJournals.filter((journal) => journal.pin !== true);
+    const cards = pinnedJournals.map(renderSavedJournal);
+    if (pinnedJournals.length > 0 && unpinnedJournals.length > 0) {
+      const divider = document.createElement('hr');
+      divider.className = 'saved-journal-divider';
+      cards.push(divider);
+    }
+    cards.push(...unpinnedJournals.map(renderSavedJournal));
+    tableBody.replaceChildren(...cards);
   }
 
-  statusElement.textContent = `${loadedSavedJournals.length} Journal ${loadedSavedJournals.length === 1 ? 'Preset' : 'Presets'}`;
+  statusElement.textContent = `${loadedSavedJournals.length} Journal${loadedSavedJournals.length === 1 ? '' : 's'}`;
 }
 
 function openSavedJournal(savedId) {
@@ -172,6 +192,24 @@ function openSavedJournal(savedId) {
 }
 
 async function handleTableClick(event) {
+  const pinButton = event.target.closest('[data-pin-saved-journal]');
+  if (pinButton) {
+    const savedId = pinButton.dataset.pinSavedJournal;
+    const savedJournal = loadedSavedJournals.find((item) => String(item.id) === savedId);
+    if (!savedJournal) return;
+    try {
+      await requestJson(`/api/saved-journals/${encodeURIComponent(savedId)}/pin`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin: savedJournal.pin !== true }),
+      });
+      await loadSavedJournals();
+    } catch (error) {
+      statusElement.textContent = error instanceof Error ? error.message : String(error);
+      statusElement.classList.add('error');
+    }
+    return;
+  }
   const deleteButton = event.target.closest('[data-delete-saved-journal]');
   if (!deleteButton) {
     const card = event.target.closest('[data-open-saved-journal]');
