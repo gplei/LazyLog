@@ -3563,6 +3563,13 @@ function renderFavoritePhotoOptions() {
       void togglePinnedPhoto(pinButton.dataset.togglePinFilePath, pinButton);
     });
   });
+  elements.favoritePhotoOptions.querySelectorAll('[data-favorite-file-path]').forEach((option) => {
+    option.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleFavoritePhotoSelection(option.dataset.favoriteFilePath);
+    });
+  });
 }
 
 async function openFavoriteImagePicker() {
@@ -4656,10 +4663,6 @@ function initializeDetailRuntime() {
   elements.imagePick.addEventListener('click', () => void openFavoriteImagePicker());
   elements.imageUpload.addEventListener('click', () => void openUploadFilePicker());
   elements.imageAdd.addEventListener('click', () => void submitDetailImages());
-  elements.favoritePhotoOptions.addEventListener('click', (event) => {
-    const option = event.target.closest('[data-favorite-file-path]');
-    if (option) toggleFavoritePhotoSelection(option.dataset.favoriteFilePath);
-  });
 }
 
 function initialize() {
